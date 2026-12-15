@@ -5,7 +5,7 @@
 
 // CPU8 interface
 
-// 3 step pipeline
+// 4 step pipeline
 
 // Text Mode
 // Bitmap Mode
@@ -23,36 +23,42 @@ module top
     output reg SYNC_V_out,
 
     // CPU8 interface
-    input [7:0] data,
+    inout [7:0] data,
     input [4:0] address,
     input WRn,
     input RDn,
 
     // debug
     output reg led,
-    input vmode, // VGA / HD
-    input bres, // bitmap res
-    input [1:0] tres, // text res
-    input tsize, // text size
+    input debug0,
+    input debug1,
+    input debug2, 
+    input debug3,
     output busy
+
+// testPattern
+// 16bit BE/LE
 );
 
+assign data = (RDn == 0) ? outputData : 8'bzzzzzzzz;
 
 // Clock generation
 
-
+wire clkout126, lock126;
 Gowin_rPLL_126 pll_27_126( // 27MHz to 126MHz
     .clkout(clkout126), //output clkout
     .lock(lock126), //output lock
     .clkin(XTAL_IN) //input clkin
 );
 
+wire clock25;
 Gowin_CLKDIV div_126_25( // 126MHz to 25.2MHz
     .clkout(clock25), //output clkout
     .hclkin(clkout126), //input hclkin
     .resetn(lock126) //input resetn
 );
 
+wire clock74, lock74;
 Gowin_rPLL_74p25 pll_27_74( // 27MHz to 74.25MHz
     .clkout(clock74), //output clkout
     .lock(lock74), //output lock
@@ -60,134 +66,82 @@ Gowin_rPLL_74p25 pll_27_74( // 27MHz to 74.25MHz
 );
 
 wire pllLocked = lock74 & lock126;
-reg videoMode = 0; // 0:VGA, 1:HD
 
-reg clock37 = 0; // divide 74.25MHz to 37.125MHz 
-always @(posedge clock74) clock37 <= ~clock37;
 
+reg videoMode = 0;
+//wire videoMode = debug0;
 
 // Clock selection
 
 
 wire videoClock = videoMode ? clock74 : clock25;
-wire pixelClock = videoMode ? clock37 : clock25;
-wire romClock = videoMode ? ~pixelClock : pixelClock;
+wire textRAMClock = videoMode ? ~clock74 : clock25;
 
 
-// X/Y position generation
+// Video Signal and Timing
 
+wire HSYNC_480, VSYNC_480, HPOL_480, VPOL_480;
+wire DE_480, HDE_480, VDE_480;
+wire [ 9:0] COL_480;
+wire [ 8:0] LINE_480;
+wire [ 6:0] COLd5_480;
+wire [ 6:0] LINEd5_480;
+video_timing_480DMT video_VGA(
+    pllLocked,
+    clock25,
 
-// max is 1024x1024
-reg [9:0] x = 0;
-reg [9:0] y = 0;
-reg [9:0] x2 = 0;
-reg [9:0] y2 = 0;
-reg [9:0] x4 = 0;
-reg [9:0] y4 = 0;
-reg [9:0] x5 = 0;
-reg [9:0] y5 = 0;
-reg [9:0] x8 = 0; // TODO reduce bitwidth
-reg [9:0] y8 = 0;
+    HSYNC_480,
+    VSYNC_480,
+    HPOL_480,
+    VPOL_480, 
 
-reg       x2_count;
-reg [1:0] x4_count;
-reg [2:0] x5_count;
-reg [2:0] x8_count;
-reg       y2_count;
-reg [1:0] y4_count;
-reg [2:0] y5_count;
-reg [2:0] y8_count;
+    DE_480,
+    HDE_480,
+    VDE_480,
 
+    COL_480,
+    LINE_480,
+    COLd5_480,
+    LINEd5_480
+);
 
-// Vertical pixel counters
+wire HSYNC_720, VSYNC_720, HPOL_720, VPOL_720;
+wire DE_720, HDE_720, VDE_720;
+wire [10:0] COL_720;
+wire [ 9:0] LINE_720;
+wire [ 7:0] COLd5_720;
+wire [ 7:0] LINEd5_720;
+video_timing_720DMT video_HD (
+    pllLocked,
+    clock74,
 
+    HSYNC_720,
+    VSYNC_720,
+    HPOL_720,
+    VPOL_720, 
 
-reg V_DEdelay; // skip first HSYNC after VSYNC as it is still y==0
+    DE_720,
+    HDE_720,
+    VDE_720,
 
-always @(posedge HSYNC) begin
-    V_DEdelay <= V_DE;
-    if (VSYNC) begin
+    COL_720,
+    LINE_720,
+    COLd5_720,
+    LINEd5_720
+);
 
-        y  <= 0;
-        y2 <= 0;
-        y2_count <= 0;
-        y4 <= 0;
-        y4_count <= 0;
-        y5 <= 0;
-        y5_count <= 0;
-        y8 <= 0;
-        y8_count <= 0;
+wire HSYNC = videoMode ? HSYNC_720 : HSYNC_480;
+wire VSYNC = videoMode ? VSYNC_720 : VSYNC_480;
+wire HPOL  = videoMode ? HPOL_720  : HPOL_480;
+wire VPOL  = videoMode ? VPOL_720  : VPOL_480;
+wire DE    = videoMode ? DE_720    : DE_480;
+wire HDE   = videoMode ? HDE_720   : HDE_480;
+wire VDE   = videoMode ? VDE_720   : VDE_480;
+wire [10:0] COL  = videoMode ? COL_720  : { 1'b0, COL_480 };
+wire [ 9:0] LINE = videoMode ? LINE_720 : { 1'b0, LINE_480};
+wire [ 7:0] COLd5  = videoMode ? COLd5_720  : { 1'b0, COLd5_480 };
+wire [ 7:0] LINEd5 = videoMode ? LINEd5_720 : { 1'b0, LINEd5_480};
 
-    end else if (V_DEdelay) begin
-        
-        y <= y + 10'd1;
-
-        if (y2_count == 1) begin
-            y2 <= y2 + 10'd1;
-            y2_count <= 0;
-        end else y2_count <= 1;
-
-        if (y4_count == 2'd3) begin
-            y4 <= y4 + 10'd1;
-            y4_count <= 0;
-        end else y4_count <= y4_count + 2'd1;
-
-        if (y5_count == 3'd4) begin
-            y5 <= y5 + 10'd1;
-            y5_count <= 0;
-        end else y5_count <= y5_count + 3'd1;
-
-        if (y8_count == 3'd7) begin
-            y8 <= y8 + 10'd1;
-            y8_count <= 0;
-        end else y8_count <= y8_count + 3'd1;
-    end
-end
-
-// Horizontal pixel counters
-
-reg H_DEdelay; // skip first H_DE after HSYNC as it is still x==0
-
-always @(posedge videoClock) begin
-    H_DEdelay <= H_DE;
-    if (HSYNC) begin
-
-        x  <= 0; 
-        x2 <= 0;      
-        x2_count <= 0;    
-        x4 <= 0;      
-        x4_count <= 0; 
-        x5 <= 0;      
-        x5_count <= 0;  
-        x8 <= 0;       
-        x8_count <= 0; 
-
-    end else if (H_DEdelay) begin
-
-        x  <= x + 10'd1;
-
-        if (x2_count == 1) begin
-            x2 <= x2 + 10'd1;
-            x2_count <= 0;
-        end else x2_count <= 1;
-
-        if (x4_count == 2'd3) begin
-            x4 <= x4 + 10'd1;
-            x4_count <= 0;
-        end else x4_count <= x4_count + 2'd1;
-
-        if (x5_count == 3'd4) begin
-            x5 <= x5 + 10'd1;
-            x5_count <= 0;
-        end else x5_count <= x5_count + 3'd1;
-
-        if (x8_count == 3'd7) begin
-            x8 <= x8 + 10'd1;
-            x8_count <= 0;
-        end else x8_count <= x8_count + 3'd1;
-
-    end
-end
 
 
 //mode0 resolutions
@@ -202,189 +156,175 @@ end
 //10 256x144 16:9 div 5 32x18 / 32x9        - 36864 pixels/frame x3 buffers = 110592 bytes (55296 in 4bpp)
 //11 160x90  16:9 div 8 20x11.25 / 20x5.625 - 14400 pixels/frame x3 buffers =  43200 bytes (21600 in 4bpp)
 wire [6:0] widthMux [7:0];
-assign widthMux[0] = 7'd80;
-assign widthMux[1] = 7'd40;
-assign widthMux[2] = 7'd20;
-assign widthMux[3] = 7'd16;
-assign widthMux[4] = 7'd80;
-assign widthMux[5] = 7'd40;
-assign widthMux[6] = 7'd32;
-assign widthMux[7] = 7'd20;
+assign widthMux[0] = 7'd79;
+assign widthMux[1] = 7'd39;
+assign widthMux[2] = 7'd19;
+assign widthMux[3] = 7'd15;
+assign widthMux[4] = 7'd79;
+assign widthMux[5] = 7'd39;
+assign widthMux[6] = 7'd31;
+assign widthMux[7] = 7'd19;
 
-wire [6:0] textWidth = 80; //widthMux[{videoMode, textResolution}];
+localparam fixedTextWidth = 13'd80; // Text RAM Y length is always fixed at 80
+wire [6:0] lineTextWidthMinus1 = widthMux[{videoMode, textResolution}]; // for cursor calculations
 
-// X/Y positions selectors
+
+// X/Y resolution selectors
 
 
-reg  [1:0] textResolution;
-reg        bitmapResolution;
+reg  [1:0] textResolution = 0;
+reg        bitmapResolution = 0;
 wire [1:0] expBitmapResolution = {1'b1, bitmapResolution};
 
-wire [9:0] xMux [4:0];
-assign xMux[0] = x;
-assign xMux[1] = x2;
-assign xMux[2] = x4;
-assign xMux[3] = x5;
-assign xMux[4] = x8;
-wire [9:0] yMux [4:0];
-assign yMux[0] = y;
-assign yMux[1] = y2;
-assign yMux[2] = y4;
-assign yMux[3] = y5;
-assign yMux[4] = y8;
+wire [9:0] xMux [4:0]; // 1024 max
+assign xMux[0] = COL[ 9:0]; // div 1
+assign xMux[1] = COL[10:1]; // div 2
+assign xMux[2] = { 1'b0, COL[10:2]}; // div 4
+assign xMux[3] = { 2'b0, COLd5};            // div 5
+assign xMux[4] = { 2'b0, COL[10:3]}; // div 8
+
+wire [8:0] yMux [4:0]; // 512 max
+assign yMux[0] = LINE[8:0]; // div 1
+assign yMux[1] = LINE[9:1]; // div 2
+assign yMux[2] = { 1'b0, LINE[9:2]}; // div 4
+assign yMux[3] = { 1'b0, LINEd5};           // div 5
+assign yMux[4] = { 2'b0, LINE[9:3]}; // div 8
 
 wire [9:0] textX   = videoMode ? xMux[     textResolution+1] : xMux[     textResolution];
-wire [9:0] textY   = videoMode ? yMux[     textResolution+1] : yMux[     textResolution];
+wire [8:0] textY   = videoMode ? yMux[     textResolution+1] : yMux[     textResolution];
 wire [9:0] bitmapX = videoMode ? xMux[expBitmapResolution+1] : xMux[expBitmapResolution];
-wire [9:0] bitmapY = videoMode ? yMux[expBitmapResolution+1] : yMux[expBitmapResolution];
+wire [8:0] bitmapY = videoMode ? yMux[expBitmapResolution+1] : yMux[expBitmapResolution];
 
-
-// Video Signal and Timing
-
-
-video_timing_480DMT video_VGA(
-    clock25,
-    pllLocked,
-    DE_480,
-    HSYNC_480,
-    VSYNC_480,
-    HPOL_480,
-    VPOL_480, 
-    H_DE_480,
-    V_DE_480
-);
-video_timing_720DMT video_HD (
-    clock74,
-    pllLocked,
-    DE_720,
-    HSYNC_720,
-    VSYNC_720,
-    HPOL_720,
-    VPOL_720, 
-    H_DE_720,
-    V_DE_720
-);
-
-wire DE    = videoMode ? DE_720    : DE_480;
-wire HSYNC = videoMode ? HSYNC_720 : HSYNC_480;
-wire VSYNC = videoMode ? VSYNC_720 : VSYNC_480;
-wire HPOL  = videoMode ? HPOL_720  : HPOL_480;
-wire VPOL  = videoMode ? VPOL_720  : VPOL_480;
-wire H_DE  = videoMode ? H_DE_720  : H_DE_480;
-wire V_DE  = videoMode ? V_DE_720  : V_DE_480;
 
 
 // Video compositon
 
 
 reg fontBit = 0;
-wire [15:0] RGB_out = fontBit ? fontColor : (palette[bitmapColorIndex] | testColor);
+wire [15:0] RGB_out = fontBit ? fontColor : (bitmapColor | testColor);
 
 
 // Video pipelining and output
 
 
-reg SYNC_H_delay1, SYNC_H_delay2;
-reg SYNC_V_delay1, SYNC_V_delay2;
-reg DE_out, DE_delay1, DE_delay2, DE_delay3;
+reg SYNC_HDElay1, SYNC_HDElay2, SYNC_HDElay3;
+reg SYNC_VDElay1, SYNC_VDElay2, SYNC_VDElay3;
+reg DE_out, DE_delay1, DE_delay2;
 
-always @(posedge pixelClock) begin
-    SYNC_H_out    <= SYNC_H_delay2;
-    SYNC_H_delay2 <= SYNC_H_delay1;
-    SYNC_H_delay1 <= HSYNC ^ HPOL; // apply sync polarity
+always @(posedge videoClock) begin
+    SYNC_H_out   <= SYNC_HDElay3;
+    SYNC_HDElay3 <= SYNC_HDElay2;
+    SYNC_HDElay2 <= SYNC_HDElay1;
+    SYNC_HDElay1 <= HSYNC ^ HPOL; // apply sync polarity
 
-    SYNC_V_out    <= SYNC_V_delay2;
-    SYNC_V_delay2 <= SYNC_V_delay1;
-    SYNC_V_delay1 <= VSYNC ^ VPOL; // apply sync polarity
+    SYNC_V_out   <= SYNC_VDElay3;
+    SYNC_VDElay3 <= SYNC_VDElay2;
+    SYNC_VDElay2 <= SYNC_VDElay1;
+    SYNC_VDElay1 <= VSYNC ^ VPOL; // apply sync polarity
     
-    DE_out    <= DE_delay3;
-    DE_delay3 <= DE_delay2;
-    DE_delay2 <= DE_delay1;
-    DE_delay1 <= DE;
-
     RGB_B_out <= !DE_out ? 5'd0 : RGB_out[ 4: 0]; // apply blanking
     RGB_G_out <= !DE_out ? 6'd0 : RGB_out[10: 5];
     RGB_R_out <= !DE_out ? 5'd0 : RGB_out[15:11];
+    DE_out    <= DE_delay2;
+    DE_delay2 <= DE_delay1;
+    DE_delay1 <= DE;
 end
 
 
-// Test
+// Test pattern generation
 
 
-// 1280x720 = 921600 = 1110 0001 0000 0000 0000
-// 640x480 = 307200 =   100 1011 0000 0000 0000
-wire [10:0] xLast = /*videoMode ? 11'd1279 :*/ 11'd639;
-wire [10:0] yLast = videoMode ? /*11'd719*/ 11'd359 : 11'd479;
-wire [10:0] testX = xMux[videoMode];
-wire [10:0] testY = yMux[videoMode];
+wire [9:0] xLast = 10'd639;
+wire [8:0] yLast = videoMode ? 9'd359 : 9'd479;
+wire [9:0] testX = videoMode ?  COL[10:1] :  COL[9:0];
+wire [8:0] testY = videoMode ? LINE[ 9:1] : LINE[8:0];
 wire test_checker = testX[4] ^ testY[4];
 wire test_grid = (testX[4:0] == 5'd15) | (testY[4:0] == 5'd15);
 wire test_R = ((testX == 0) | (testX == xLast));
-wire test_G = ((testY[9:0] == yLast[10:1]) | (testX[9:0] == xLast[10:1]));
+wire test_G = ((testY[7:0] == yLast[8:1]) | (testX[8:0] == xLast[9:1]));
 wire test_B = ((testY == 0) | (testY == yLast));
-wire test_RGB_underlay = 0;//test_checker & ~(test_R | test_G | test_B);
+wire test_RGB_underlay = test_grid & ~(test_R | test_G | test_B);
 reg [15:0] testColor, RGB_delay1, RGB_delay2;
 
-reg [23:0] vcount = 0;
-always @(posedge XTAL_IN) begin
-    //videoMode <= vmode; 
-    //fontSize <= tsize; 
-    //textResolution <= tres;
-    bitmapResolution <= bres;
-    led <= vcount[23];
-    vcount <= vcount + 24'd1;
-end
-assign busy = textClearing | bitmapClearing | textScrolling;
+always @(posedge videoClock) begin
+//    RGB_delay1[ 4: 0] <= test_checker | test_R ?  5'b11111 : 0;
+//    RGB_delay1[10: 5] <= test_checker | test_G ? 6'b111111 : 0;
+//    RGB_delay1[15:11] <= test_checker | test_B ?  5'b11111 : 0;
 
-always @(posedge pixelClock) begin
-    RGB_delay1[ 4: 0] <= (test_RGB_underlay | test_R) ?  5'b11111 : 0;
-    RGB_delay1[10: 5] <= (test_RGB_underlay | test_G) ? 6'b111111 : 0;
-    RGB_delay1[15:11] <= (test_RGB_underlay | test_B) ?  5'b11111 : 0;
-
+    // step 1
+    RGB_delay1[ 4: 0] <= test_R ?  5'b11111 : 0;
+    RGB_delay1[10: 5] <= test_G ? 6'b111111 : 0;
+    RGB_delay1[15:11] <= test_B ?  5'b11111 : 0;
+    // step 2
     RGB_delay2 <= RGB_delay1;
-    testColor <= RGB_delay2;   
+    // step 3
+    testColor <= RGB_delay2;
+    // step 4 is output composer
+
+// Text Layer
+// step 1 charIndex = textRAM[displaylocation]
+// step 2 bitmap = fontROM[charIndex + displaylocation]
+// step 3 fontBit = carret ^ bitmap[displaylocation]
+
+// Bitmap Layer
+// step 1 bitmapIndex = bitmapRAM[displaylocation] 
+// step 2 bufferRGB = palette[bitmapIndex]
+// step 3 bitmapRGB = bufferRGB
+
+// Composition and timing
+// step 1 sync1 = sync
+// step 2 sync2 = sync1
+// step 3 sync3 = sync2
+// step 4 outputRGB = DE & (fontBit ? fontcolor : bitmapRGB) 
+//        outputsync = sync3
+
 end
 
 
 // CPU8 interface
 
 
-reg [4:0] inputAddress = 0;
-reg [7:0] inputData = 0;
-reg [1:0] WRnSR = 2'b11;
-reg [1:0] RDnSR = 2'b11;
+reg [4:0] inputAddress;
+reg [7:0] inputData;
+reg [7:0] outputData;
+reg [3:0] WRnSR = 4'b1111;
+//reg [3:0] RDnSR = 4'b1111;
 reg       Busy = 0;
 reg [15:0] newColor;
 reg textClearing = 0;
 reg [7:0] textDataIn;
 reg bitmapClearing = 0;
+assign busy = textClearing | bitmapClearing | textScrolling;
 
 always @(posedge XTAL_IN) begin
-    WRnSR <= { WRnSR[0], WRn };
-    RDnSR <= { RDnSR[0], RDn };
+    WRnSR <= { WRnSR[2:0], WRn };
+    //RDnSR <= { RDnSR[2:0], RDn };
     inputAddress <= address;
     inputData <= data;
 
-    if (WRnSR == 2'b01) begin
+    if (WRnSR == 4'b0001) begin
         case (inputAddress)
+
+
+        // Global register
+
+
         5'h00: videoMode <= inputData[0];//VideoControl
-        5'h01: begin //TextControl
-        //	b0 Font type 8x8 / 16x8
-            fontSize <= inputData[0];
-        //	b1 Cursor Off / Cursor On
-            cursorVisible <= inputData[1];
-        //	b2 Blink Off / Blink On
-            cursorBlink <= inputData[2];
-        //	b3 CursorInc Off / CursorInc On
-            cursorInc <= inputData[3];
-        //	b4 horizontal / vertical
-            cursorVertical <= inputData[4];        
-        //	b5
-        //	b6 Text Resolution bit0
-        //	b7 Text Resolution bit1
-            textResolution <= inputData[7:6];
+
+
+        // Text mode registers 
+
+
+        5'h02: begin //TextControl       
+            fontSize <= inputData[0];  //	b0 Font type 8x8 / 16x8       
+            cursorVisible <= inputData[1]; //	b1 Cursor Off / Cursor On       
+            cursorBlink <= inputData[2]; //	b2 Blink Off / Blink On       
+            cursorInc <= inputData[3]; //	b3 CursorInc Off / CursorInc On       
+            cursorVertical <= inputData[4]; //	b4 cursor horizontal / vertical    
+            // b5
+            textResolution <= inputData[7:6];//	b6 B7 Text Resolution
         end
-        5'h02: begin // TextCommand
+        5'h03: begin // TextCommand
             if (inputData == 8'h00) begin //	00 Clear Screen   0.19ms at 27MHz
                 textClearing <= 1;
                 textCounter <= 0;
@@ -395,24 +335,51 @@ always @(posedge XTAL_IN) begin
             end else if (inputData == 8'h02) begin //	02 Scroll Screen 1 line
                 textScrolling <= 1;
                 textCounter <= 0;
-                textCursorLast <= textWidth;
-                if (textCursor >= textWidth) textCursor <= textCursor - textWidth;
+                textDataIn <= 0;
+                textCursorLast <= fixedTextWidth;
+                if (textCursor >= fixedTextWidth) textCursor <= textCursor - fixedTextWidth;
             end
         end
         5'h04: begin
             textRAMwrite <= 1;
             textDataIn <= inputData;
-            if (cursorInc) textCursor <= textCursor + 13'd1; 
+            if (cursorInc) begin
+                if (textCursorX == lineTextWidthMinus1) textCursor <= textCursor - lineTextWidthMinus1 + fixedTextWidth; else textCursor <= textCursor + 13'd1; 
+            end
             textCursorLast <= textCursor;
         end
-        5'h05: begin
+        5'h05: begin // same as 0x04
             textRAMwrite <= 1;
             textDataIn <= inputData;
-            if (cursorInc) textCursor <= textCursor + 13'd1; 
+            if (cursorInc) begin
+                if (textCursorX == lineTextWidthMinus1) textCursor <= textCursor - lineTextWidthMinus1 + fixedTextWidth; else textCursor <= textCursor + 13'd1; 
+            end
             textCursorLast <= textCursor;
         end
-        5'h0A: fontColor[15:8] <= inputData;
-        5'h0B: fontColor[ 7:0] <= inputData;
+
+        5'h06: begin // CursorX
+            textCursor <= (textCursorY * fixedTextWidth) + inputData;
+        end
+        5'h07: begin // CursorY
+            textCursor <= (inputData * fixedTextWidth) + textCursorX;
+        end
+        5'h08: fontColor[15:8] <= inputData;
+        5'h09: fontColor[ 7:0] <= inputData;
+
+
+        // Bitmap registers
+
+
+        5'h10: begin // BitmapControl
+        //b0 Single buffer / Double buffer
+        //b1 Double buffer: Keep on swap / Clear on swap
+        //b2 Auto posX
+        //b3 Auto posY
+        //b4 Inc/Dec posX
+        //b5 Inc/Dec posY
+        //b6 Write if higher
+            bitmapResolution <= inputData[7]; //b7Bitmap Resolution bit0
+        end
 
         5'h11: begin // BitmapCommand
             if (inputData == 8'h00) begin  //	00 Clear display buffer   1.4ms at 27MHz               
@@ -425,12 +392,27 @@ always @(posedge XTAL_IN) begin
 //	01 Clear current buffer
 //	02 Swap buffer immediate
 //	03 Swap buffer next VSync
-        5'h1B: newColor[15:8] <= inputData; //BitmapPaletteHigh (565)
-        5'h1C: newColor[ 7:0] <= inputData; //BitmapPaletteLow
-        5'h1D: palette[inputData[3:0]] <= newColor;//BitmapPaletteIndex writes will set palette colors at Index per High and Low values
+        5'h12: begin // BitmapData 
+            bitmapRAMwrite <= 1;
+            bitmapCursorLast <= bitmapCursor;
+            // TODO auto increment
+            bitmapDataIn <= inputData[3:0];
+        end
+        //5'h13:// BitmapData // TODO
+
+        5'h15: bitmapCursor[ 7:0] <= inputData; // BitmapPositionX
+        5'h17: bitmapCursor[15:8] <= inputData; // BitmapPositionY
+
+        5'h18: newColor[15:8] <= inputData; //BitmapPaletteHigh (565)
+        5'h19: newColor[ 7:0] <= inputData; //BitmapPaletteLow
+        5'h1A: palette[inputData[3:0]] <= newColor;//BitmapPaletteIndex writes will set palette colors at Index per High and Low values
         endcase
-    end else if (RDnSR == 2'b00) begin
-    
+
+    end else if (RDn == 0) begin // BUS READ
+        case (inputAddress)
+        5'h00: outputData <= { busy, 1'b0, VSYNC, HSYNC, 1'b0, 1'b0, 1'b0, videoMode };
+        endcase
+        
 
     end else begin
 
@@ -453,24 +435,32 @@ always @(posedge XTAL_IN) begin
         end
 
         textRAMwrite <= 0;
+        bitmapRAMwrite <= 0;
     end// end RD
 
-    
+//textResolution <= {debug2, debug1};
 end
 
 
 // Text generator
 
 
-reg         fontSize = 0; // 0:8x8, 1:8x16
+reg [23:0] blinkCount = 0;
+always @(posedge XTAL_IN) begin
+    led <= blinkCount[23];
+    blinkCount <= blinkCount + 24'd1;
+end
+
+reg         fontSize = 1; // 0:8x8, 1:8x16
 reg  [12:0] textOutAddress; // max 4799
 wire [ 7:0] textDataOut; // max 255
+//reg [ 7:0] textDataOut ;
+reg  [ 7:0] textCharIndex = 0;
 reg  [15:0] fontColor = 16'b1111111111111111; //16'b0111101111101111;
-//reg  [ 4:0] fontBitAddress2;
-reg  [ 4:0] fontBitAddress;
-reg  [ 5:0] fontYadress;// = fontAddress[10:5]; // 64 column
-reg  [ 6:0] fontXadress;// = {6'd0, fontAddress[13:11]}; // 304 row
-wire [31:0] fontDataOut;
+reg  [ 2:0] fontBitAddress, fontBitAddress2, fontBitAddress3, fontBitAddress4;
+reg  [12:0] fontRAMaddress;
+wire [ 7:0] fontDataOut;
+reg  [ 7:0] fontDataOut2, fontDataOut3;
 reg  [ 2:0] textX20;
 reg  [ 3:0] textY30;
 
@@ -481,8 +471,10 @@ reg cursorVertical = 1;
 
 reg  [12:0] textCursor;
 reg  [12:0] textCursorLast;
-wire [ 6:0] textCursorX = textCursor - (textCursorY * textWidth); 
-wire [ 5:0] textCursorY = textCursor / textWidth;
+wire [12:0] textCursorXCalc = textCursor - (textCursorY * fixedTextWidth);
+wire [ 6:0] textCursorX = textCursorXCalc[6:0];
+wire [12:0] textCursorYCalc = textCursor / fixedTextWidth;
+wire [ 5:0] textCursorY = textCursorYCalc[5:0];
 reg  [12:0] textCounter = 4800;
 reg         textRAMwrite = 0;
 reg         textScrolling = 0;
@@ -496,42 +488,54 @@ reg         textScrolling = 0;
 //00000101
 //10000010
 //00010001
+// 8x8 64      
+// 16x8 128
 
+
+ 
 wire carretGen = cursorVertical ? (textX20 == 3'b000) : (fontSize ? textY30 == 4'b1111 : textY30[2:0] == 3'b111);
-wire carretBit = ((cursorVisible & !cursorBlink) | (cursorVisible & cursorBlink & vcount[23])) & (textOutAddress == textCursor) & carretGen;
+wire carretBit = ((cursorVisible & !cursorBlink) | (cursorVisible & cursorBlink & blinkCount[23])) & (textOutAddress == textCursor) & carretGen;
 reg  carretBit2;
 
-// todo verify y +1 in 8x16 mode
-wire [15:0] textROMaddressYselector = fontSize ? {9'd0, textY30+1, 3'd0} : {10'd0, textY30[2:0], 3'd0}; // 8:16 *8 7 bits
-wire [12:0] textRAMaddressYselector = fontSize ? (textY[8:4] * 13'd80)    : (textY[8:3] * 13'd80);     // X/8 max 80, Y/8:16 max 60:30, address max 4800:2400  13bits
-wire [14:0] textCharSelector        = fontSize ? {textDataOut, 7'd0}      : {textDataOut, 6'd0};       // x128 / x64   8b x 6:7b 15 bits
-wire [17:0] calculatedROMAddress =  ( fontSize ? 18'h04000 : 0 ) + textCharSelector + {15'd0, textX20} + textROMaddressYselector;
+wire [12:0] textRAMaddressYselector = fontSize ? (textY[8:4] * fixedTextWidth)    : (textY[8:3] * fixedTextWidth);     // X/8 max 80, Y/8:16 max 60:30, address max 4800:2400  13bits
+wire [15:0] fontAddress = fontSize ? {1'b0, textDataOut, textY30, textX20 } : { 2'b10, textDataOut, textY30[2:0], textX20 };
+//                                 bank    char(256)  bm Y(16) bm X(8)       bank+pad   char(256)     bm Y(8)    bm X(8)
 
-always @(posedge pixelClock) begin    
+//wire [15:0] fontAddressMinus1 = fontAddress - 16'd1;
+
+always @(posedge videoClock) begin    
     // step 1, textRAM address from screen X/Y position
     textOutAddress <= textX[9:3] + textRAMaddressYselector; // X/8 max 80, Y/8:16 max 60:30, address max 4800:2400  13bits
     textX20 <= textX[2:0];
     textY30 <= textY[3:0];
 
-    carretBit2 <= carretBit;
+//textDataOut <= textX[3] ? 8'h41 : 8'h42;
+    carretBit2 <= carretBit; // step 2 because it uses textOutAddress
 
     // step 2, fontROM address from textRAM char index output
-    fontBitAddress <= ~calculatedROMAddress[ 4: 0]; 
-    fontYadress    <=  calculatedROMAddress[10: 5];
-    fontXadress    <=  calculatedROMAddress[17:11]; 
-    //fontBitAddress2 <= fontBitAddress;
+    fontBitAddress <= ~fontAddress[ 2: 0]; 
+    fontRAMaddress =   fontAddress[15: 3]; 
+
+    fontDataOut2 <= fontDataOut;
+    fontBitAddress2 <= fontBitAddress;
+
+    fontBitAddress3 <= fontBitAddress2;
+
+    fontBitAddress4 <= fontBitAddress3;
 
     // step 3, fontBit from fontROM font data output
-    fontBit <= fontDataOut[fontBitAddress] ^ carretBit2; // select 1 of 32 bits
+
+    // step 4 is output composer
+    fontBit <= fontDataOut2[fontBitAddress4];
 end
 
 
 Gowin_SDPB_4800_8 textRAM(
-    .dout(textDataOut), //output [7:0] dout
+    .dout(textDataOut), //output [7:0] dout textDataOut
     .clka(XTAL_IN), //input clka
     .cea(textClearing | textRAMwrite | textScrolling), //input cea
     .reseta(1'b0), //input reseta
-    .clkb(textScrolling ? ~XTAL_IN : romClock), //input clkb
+    .clkb(textScrolling ? ~XTAL_IN : textRAMClock), //input clkb
     .ceb(1'b1), //input ceb
     .resetb(1'b0), //input resetb
     .oce(1'd1), //input oce
@@ -549,17 +553,15 @@ Gowin_SDPB_4800_8 textRAM(
 //6143 = 0x17FF = b'0001 0111 1111 1111 bbbb b'
 //2047 = 0x07FF = b'0000 0111 1111 1111'
 
-Gowin_User_Flash fontROM(
-    .dout(fontDataOut), //output [31:0] dout
-    .xe(1'b1), //input xe
-    .ye(1'b1), //input ye
-    .se(romClock), //input se
-    .prog(1'b0), //input prog
-    .erase(1'b0), //input erase
-    .nvstr(1'b0), //input nvstr
-    .xadr({2'd0, fontXadress}), //input [8:0] xadr
-    .yadr(fontYadress), //input [5:0] yadr
-    .din(32'd0) //input [31:0] din
+Gowin_SP_6k_8 fontRAM(
+    .dout(fontDataOut), //output [7:0] dout
+    .clk(textRAMClock), //input clk
+    .oce(1'b1), //input oce
+    .ce(1'b1), //input ce
+    .reset(1'b0), //input reset
+    .wre(1'b0), //input wre
+    .ad(fontRAMaddress), //input [12:0] ad
+    .din(8'd0) //input [7:0] din
 );
 
 
@@ -567,6 +569,7 @@ Gowin_User_Flash fontROM(
 
 
 reg [15:0] palette[15:0];
+// 8 step greyscale and 8 colors RGB palette 
 initial begin
     palette[ 0] = 16'h0000;
     palette[ 1] = 16'h2124;
@@ -586,33 +589,71 @@ initial begin
     palette[15] = 16'hFFFF;
 end
 
-//reg  [15:0] bitmapColor = 16'd0;
+// amber palette
+/*
+    palette[ 0] = 16'h0000
+    palette[ 1] = 16'h2000
+    palette[ 2] = 16'h4080
+    palette[ 3] = 16'h6080
+    palette[ 4] = 16'h8900
+    palette[ 5] = 16'hA900
+    palette[ 6] = 16'hC980
+    palette[ 7] = 16'hE980
+    palette[ 8] = 16'hFA20
+    palette[ 9] = 16'hFAA0
+    palette[10] = 16'hFB20
+    palette[11] = 16'hFBA0
+    palette[12] = 16'hFC40
+    palette[13] = 16'hFCC0
+    palette[14] = 16'hFD40
+    palette[15] = 16'hFDC0
+*/
+
+reg  [15:0] bitmapColor = 0;
 wire [ 3:0] bitmapDataOut;
-reg  [15:0] bitmapAddress;
-reg  [ 3:0] bitmapColorIndex;
+reg  [16:0] bitmapAddress;
+reg  [ 3:0] bitmapColorIndex = 0;
 reg  [15:0] bitmapCounter = 36864;
 reg  [ 3:0] bitmapDataIn = 0;
 reg  [15:0] bitmapCursor = 0;
+reg  [16:0] bitmapCursorLast = 0;
+wire [ 7:0] bitmapCursorX = bitmapCursor[ 7:0];
+wire [ 7:0] bitmapCursorY = bitmapCursor[15:8];
+reg         bitmapRAMwrite = 0;
+// with 2 frame buffers 73728 or 17 bits 
+// offset is 144x256 ( Y 0-143 first buffer, Y 144-287 second buffer)
+reg bitmapReadBuffer = 1;
 
-always @(posedge pixelClock) begin    
-    bitmapAddress <= {bitmapY[7:0], bitmapX[7:0]};
+reg bitmapAutoX = 0;
+reg bitmapAutoY = 0;
+reg bitmapDirX = 0;
+reg bitmapDirY = 0;
+
+wire [8:0] bitmapReadAddressY = bitmapReadBuffer ? ({1'b0, bitmapY[7:0]} + 9'd144) : {1'b0, bitmapY[7:0]};
+
+always @(posedge videoClock) begin    
+    // step 1
+    bitmapAddress <= { bitmapReadAddressY, bitmapX[7:0] };
+    // step 2
     bitmapColorIndex <= bitmapDataOut;
-   // bitmapColor <= palette[bitmapColorIndex];
+    // step 3
+    bitmapColor <= videoMode ? palette[bitmapColorIndex] : palette[bitmapDataOut];
+    // step 4 is output composer
 end
 
 
-Gowin_SDPB_36864_4b bitmapRAM(
+Gowin_SDPB_73728_4 bitmapRAM(
     .dout(bitmapDataOut), //output [3:0] dout
-    .clka(1'b0/*XTAL_IN*/), //input clka // XTAL_IN only will mess up the output pipeline addressing
-    .cea(bitmapClearing), //input cea
+    .clka(XTAL_IN), //input clka
+    .cea(bitmapClearing | bitmapRAMwrite), //input cea
     .reseta(1'b0), //input reseta
-    .clkb(romClock), //input clkb
+    .clkb(videoClock), //input clkb
     .ceb(1'b1), //input ceb
     .resetb(1'b0), //input resetb
     .oce(1'b1), //input oce
-    .ada(bitmapClearing ? bitmapCounter : bitmapCursor), //input [15:0] ada
+    .ada(bitmapClearing ? bitmapCounter : bitmapCursorLast), //input [16:0] ada
     .din(bitmapDataIn), //input [3:0] din
-    .adb(bitmapAddress) //input [15:0] adb
+    .adb(bitmapAddress) //input [16:0] adb
 );
 
 endmodule
@@ -638,67 +679,102 @@ endmodule
 
 
 //Registers:
-//00 DisplayControl (R/W)
-//	b0 Aspect Ratio 4:3 (640x480) / 16:9 (1280x720)
-//	b1
-//	b2
-//	b3	
-//	b4 Busy
-//	b7 
-//	b5 HSync
-//	b6 VSync
-//01 TextControl
-//	b0 Font type 8x8 / 16x8
-//	b1 Cursor Off / Cursor On
-//	b2 Blink Off / Blink On
-//	b3 CursorInc Off / CursorInc On
-//	b4 Cursor Horizontal Bar / Cursor Vertical Bar
-//	b5
-//	b6 Text Resolution bit0
-//	b7 Text Resolution bit1
-//02 TextCommand
-//	00 Clear Screen
-//	01 Home
-//	02 Scroll Screen 1 line
-//03
-//04 TextData
-//05 TextData (duplicated to allow 6301 Double Accumulator Store)
-//06 TextCursorX
-//07 TextCursorY
-//08 TextCursorHigh
-//09 TextCursorLow
-//0A TextFontColorHigh (565)
-//0B TextFontColorLow
-//0C //TextBackColorHigh (565) (back is bitmap layer)
-//0D //TextBackColorLow (back is bitmap layer)
-//0E
-//0F
-//10 BitmapControl
-//	b0 Single buffer / Double buffer
-//	b1 Double buffer: Keep on swap / Clear on swap
-//	b2
-//	b3	
-//	b4 Write if higher
-//	b5
-//	b6 Bitmap Resolution bit0
-//	b7 //Bitmap Resolution bit1 (==1) (only the 2 lowest resolutions for bitmap mode)
-//11 BitmapCommand
-//	00 Clear display buffer
-//	01 Clear current buffer
-//	02 Swap buffer immediate
-//	03 Swap buffer next VSync
-//12 BitmapData (duplicated to allow 6301 Double Accumulator Store)
-//13 BitmapData
-//14 BitmapCursorX
-//15 //BitmapCursorXLow (cursorX < 256)
-//16 BitmapCursorY
-//17 //BitmapCursorYLow (cursorY < 256)
-//18 BitmapCursorHigh [23:16]
-//19 BitmapCursorMid  [15: 8]
-//1A BitmapCursorLow  [ 7: 0]
-//1B BitmapPaletteHigh (565)
-//1C BitmapPaletteLow
-//1D BitmapPaletteIndex writes will set palette colors at Index per High and Low values
-//1E
-//1F
+/*
+00 DisplayControl and Status (R/W)
+	b0 Aspect Ratio 4:3 (640x480) / 16:9 (1280x720)
+	b1
+	b2 
+	b3 
+	b4 HSync
+	b5 VSync
+	b6 
+	b7 Busy
+01
+02 TextControl
+	b0 Font Type: 8x8 / 16x8
+	b1 Cursor: Off / On
+	b2 Blink: Off / On
+	b3 Cursor Auto Increment: Off / On
+	b4 Cursor Bar: Horizontal / Vertical
+	b5
+	b6 Text Resolution bit0
+	b7 Text Resolution bit1
+03 TextCommand
+	00 Clear Screen and Home Cursor
+	01 Home Cursor
+	02 Scroll Screen 1 line
+04 TextData
+05 TextData (duplicated to allow 6301 Double Accumulator Store)
+06 TextCursorX
+07 TextCursorY
+08 TextFontColorHigh (RGB565)
+09 TextFontColorLow  (RGB565)
 
+10 BitmapControl
+	b0 Single buffer / Double buffer
+	b1 Double buffer: Keep on swap / Clear on swap
+	b2 Auto posX
+	b3 Auto posY
+	b4 Inc/Dec posX
+	b5 Inc/Dec posY
+	b6 Write if higher
+	b7 Bitmap Resolution bit0
+	//Bitmap Resolution bit1 (==1) (only the 2 lowest resolutions for bitmap mode)
+11 BitmapCommand
+	00 Clear display buffer
+	01 Clear write buffer
+	02 Swap buffers immediate
+	03 Swap buffers next VSync
+12 BitmapData (duplicated to allow 6301 Double Accumulator Store)
+13 BitmapData
+14 //BitmapPositionX (high byte) (forward compatibility?)
+15 BitmapPositionX
+16 //BitmapPositionY (high byte) (forward compatibility?)
+17 BitmapPositionY
+18 BitmapPaletteHigh (RGB565)
+19 BitmapPaletteLow  (RGB565)
+1A BitmapPaletteIndex writes will set palette colors at Index per High and Low values
+1B
+
+1C FontAddressHigh
+1D FontAddressLow
+1E FontData (duplicated to allow 6301 Double Accumulator Store)
+1F FontData
+*/
+
+/*
+
+8x16 4096 bytes
+0x0000       00000 000 0000 0000
+0x0FFF       00001 111 1111 1111
+0x1000       00010 000 0000 0000
+0x17FF       00010 111 1111 1111
+
+8x16 + 8x8 6144 bytes
+0x1800 bytes 00011 000 0000 0000
+0x17FF       0001 0111 1111 1111
+*/
+
+// with (textY[8:3] * fixedTextWidth); 
+// 373(297 LUT, 76 ALU, 0 ROM16)
+
+// with LUT
+// 401(333 LUT, 68 ALU, 0 ROM16)
+/*
+module LUT_test
+    (
+        input [5:0] line,
+        output [12:0] offset
+    );
+    wire [12:0] LUT [63:0];
+
+    assign offset = LUT[line];
+
+    generate
+    genvar i;
+        for (i = 0; i < 64; i = i + 1) begin
+            assign LUT[i] = 15'd80 * i;
+        end
+    endgenerate
+endmodule
+*/

@@ -7,9 +7,9 @@ module top (
     output reg clk8
 );
 
-reg clk4_count = 0;
-reg [2:0] clk5_count = 0;
-reg [1:0] clk8_count = 0;
+reg clk4_count;// = 0;
+reg [2:0] clk5_count;// = 0;
+reg [1:0] clk8_count;// = 0;
 
 always @(posedge clk or posedge reset) begin
     if (reset) begin

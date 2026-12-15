@@ -5,18 +5,26 @@
 //Part Number: GW1NR-LV9QN88PC6/I5
 //Device: GW1NR-9
 //Device Version: C
-//Created Time: Sat Nov 21 20:28:56 2026
+//Created Time: Mon Dec  7 13:11:42 2026
 
-module Gowin_CLKDIV2 (clkout, hclkin, resetn);
+module Gowin_CLKDIV_p2 (clkout, hclkin, resetn);
 
 output clkout;
 input hclkin;
 input resetn;
 
-CLKDIV2 clkdiv2_inst (
+wire gw_gnd;
+
+assign gw_gnd = 1'b0;
+
+CLKDIV clkdiv_inst (
     .CLKOUT(clkout),
     .HCLKIN(hclkin),
-    .RESETN(resetn)
+    .RESETN(resetn),
+    .CALIB(gw_gnd)
 );
 
-endmodule //Gowin_CLKDIV2
+defparam clkdiv_inst.DIV_MODE = "2";
+defparam clkdiv_inst.GSREN = "false";
+
+endmodule //Gowin_CLKDIV_p2

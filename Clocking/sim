@@ -1,0 +1,90 @@
+#! 
+:ivl_version "14.0 (devel)" "(s20260301-948-gbd5af2914-dirty)";
+:ivl_delay_selection "TYPICAL";
+:vpi_time_precision + 0;
+:vpi_module "C:\Apps\OSS-CA~1\lib\ivl\system.vpi";
+:vpi_module "C:\Apps\OSS-CA~1\lib\ivl\vhdl_sys.vpi";
+:vpi_module "C:\Apps\OSS-CA~1\lib\ivl\vhdl_textio.vpi";
+:vpi_module "C:\Apps\OSS-CA~1\lib\ivl\v2005_math.vpi";
+:vpi_module "C:\Apps\OSS-CA~1\lib\ivl\va_math.vpi";
+S_000001d1f3e88fa0 .scope module, "test" "test" 2 1;
+ .timescale 0 0;
+v000001d1f3e95fd0_0 .var "c", 12 0;
+v000001d1f3e96110_0 .net "x", 6 0, L_000001d1f3e96bb0;  1 drivers
+v000001d1f3e96a70_0 .net "y", 5 0, L_000001d1f3e96430;  1 drivers
+S_000001d1f3e8a200 .scope module, "XY" "xy" 2 7, 2 33 0, S_000001d1f3e88fa0;
+ .timescale 0 0;
+    .port_info 0 /INPUT 13 "cursor";
+    .port_info 1 /OUTPUT 7 "X";
+    .port_info 2 /OUTPUT 6 "Y";
+v000001d1f3e89140_0 .net "X", 6 0, L_000001d1f3e96bb0;  alias, 1 drivers
+v000001d1f3e95e90_0 .net "Y", 5 0, L_000001d1f3e96430;  alias, 1 drivers
+v000001d1f3e96930_0 .net *"_ivl_0", 12 0, L_000001d1f3e961b0;  1 drivers
+v000001d1f3e96cf0_0 .net *"_ivl_12", 31 0, L_000001d1f3e96b10;  1 drivers
+L_000001d1f3ee70e8 .functor BUFT 1, C4<0000000000000000000>, C4<0>, C4<0>, C4<0>;
+v000001d1f3e96570_0 .net *"_ivl_15", 18 0, L_000001d1f3ee70e8;  1 drivers
+L_000001d1f3ee7130 .functor BUFT 1, C4<00000000000000000000000001010000>, C4<0>, C4<0>, C4<0>;
+v000001d1f3e96d90_0 .net/2u *"_ivl_16", 31 0, L_000001d1f3ee7130;  1 drivers
+v000001d1f3e966b0_0 .net *"_ivl_18", 31 0, L_000001d1f3e96250;  1 drivers
+L_000001d1f3ee7058 .functor BUFT 1, C4<0000000>, C4<0>, C4<0>, C4<0>;
+v000001d1f3e95f30_0 .net *"_ivl_3", 6 0, L_000001d1f3ee7058;  1 drivers
+L_000001d1f3ee70a0 .functor BUFT 1, C4<0000001010000>, C4<0>, C4<0>, C4<0>;
+v000001d1f3e96070_0 .net/2u *"_ivl_4", 12 0, L_000001d1f3ee70a0;  1 drivers
+v000001d1f3e96390_0 .net *"_ivl_7", 12 0, L_000001d1f3e969d0;  1 drivers
+v000001d1f3e96c50_0 .net *"_ivl_8", 12 0, L_000001d1f3e96890;  1 drivers
+v000001d1f3e962f0_0 .net "cursor", 12 0, v000001d1f3e95fd0_0;  1 drivers
+L_000001d1f3e961b0 .concat [ 6 7 0 0], L_000001d1f3e96430, L_000001d1f3ee7058;
+L_000001d1f3e969d0 .arith/mult 13, L_000001d1f3e961b0, L_000001d1f3ee70a0;
+L_000001d1f3e96890 .arith/sub 13, v000001d1f3e95fd0_0, L_000001d1f3e969d0;
+L_000001d1f3e96bb0 .part L_000001d1f3e96890, 0, 7;
+L_000001d1f3e96b10 .concat [ 13 19 0 0], v000001d1f3e95fd0_0, L_000001d1f3ee70e8;
+L_000001d1f3e96250 .arith/div 32, L_000001d1f3e96b10, L_000001d1f3ee7130;
+L_000001d1f3e96430 .part L_000001d1f3e96250, 0, 6;
+    .scope S_000001d1f3e88fa0;
+T_0 ;
+    %pushi/vec4 0, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %end;
+    .thread T_0;
+    .scope S_000001d1f3e88fa0;
+T_1 ;
+    %pushi/vec4 0, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 14 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 79, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 15 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 80, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 16 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 81, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 17 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 159, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 18 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 160, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 19 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %pushi/vec4 161, 0, 13;
+    %store/vec4 v000001d1f3e95fd0_0, 0, 13;
+    %delay 1, 0;
+    %vpi_call 2 20 "$display", "CL %d, XL %d, Y: %d", v000001d1f3e95fd0_0, v000001d1f3e96110_0, v000001d1f3e96a70_0 {0 0 0};
+    %vpi_call 2 22 "$finish" {0 0 0};
+    %end;
+    .thread T_1;
+    .scope S_000001d1f3e88fa0;
+T_2 ;
+    %end;
+    .thread T_2;
+# The file index is used to find the file name in the following table.
+:file_names 3;
+    "N/A";
+    "<interactive>";
+    "xy_tb.v";
