@@ -37,7 +37,7 @@ module top
     output busy
 
 // testPattern
-// 16bit BE/LE
+// 16bit BE vs LE
 );
 
 assign data = (RDn == 0) ? outputData : 8'bzzzzzzzz;
@@ -71,6 +71,7 @@ wire pllLocked = lock74 & lock126;
 reg videoMode = 0;
 //wire videoMode = debug0;
 
+
 // Clock selection
 
 
@@ -79,6 +80,7 @@ wire textRAMClock = videoMode ? ~clock74 : clock25;
 
 
 // Video Signal and Timing
+
 
 wire HSYNC_480, VSYNC_480, HPOL_480, VPOL_480;
 wire DE_480, HDE_480, VDE_480;
@@ -155,6 +157,7 @@ wire [ 7:0] LINEd5 = videoMode ? LINEd5_720 : { 1'b0, LINEd5_480};
 //01 320x180 16:9 div 4 40x22.5 / 40x11.25  - 57600 pixels/frame
 //10 256x144 16:9 div 5 32x18 / 32x9        - 36864 pixels/frame x3 buffers = 110592 bytes (55296 in 4bpp)
 //11 160x90  16:9 div 8 20x11.25 / 20x5.625 - 14400 pixels/frame x3 buffers =  43200 bytes (21600 in 4bpp)
+
 wire [6:0] widthMux [7:0];
 assign widthMux[0] = 7'd79;
 assign widthMux[1] = 7'd39;
@@ -194,7 +197,6 @@ wire [9:0] textX   = videoMode ? xMux[     textResolution+1] : xMux[     textRes
 wire [8:0] textY   = videoMode ? yMux[     textResolution+1] : yMux[     textResolution];
 wire [9:0] bitmapX = videoMode ? xMux[expBitmapResolution+1] : xMux[expBitmapResolution];
 wire [8:0] bitmapY = videoMode ? yMux[expBitmapResolution+1] : yMux[expBitmapResolution];
-
 
 
 // Video compositon
@@ -526,7 +528,7 @@ always @(posedge videoClock) begin
     // step 3, fontBit from fontROM font data output
 
     // step 4 is output composer
-    fontBit <= fontDataOut2[fontBitAddress4];
+    fontBit <= fontDataOut2[videoMode ? fontBitAddress3 : fontBitAddress4];
 end
 
 
