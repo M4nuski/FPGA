@@ -396,12 +396,16 @@ always @(posedge XTAL_IN) begin
 //	03 Swap buffer next VSync
         5'h12: begin // BitmapData 
             bitmapRAMwrite <= 1;
-            bitmapCursorLast <= bitmapCursor;
+            bitmapCursorLast <= { 1'b0, bitmapCursor}; // TODO buffer select
             // TODO auto increment
             bitmapDataIn <= inputData[3:0];
         end
-        //5'h13:// BitmapData // TODO
-
+        5'h13: begin // BitmapData // TODO same as 12
+            bitmapRAMwrite <= 1;
+            bitmapCursorLast <= { 1'b0, bitmapCursor};
+            // TODO auto increment
+            bitmapDataIn <= inputData[3:0];
+        end
         5'h15: bitmapCursor[ 7:0] <= inputData; // BitmapPositionX
         5'h17: bitmapCursor[15:8] <= inputData; // BitmapPositionY
 
@@ -416,7 +420,7 @@ always @(posedge XTAL_IN) begin
         endcase
         
 
-    end else begin
+    end else begin // end RD
 
         if (textClearing) begin
             if (textCounter != 4800) textCounter <= textCounter + 13'd1; else textClearing <= 0;
@@ -433,12 +437,16 @@ always @(posedge XTAL_IN) begin
         end
 
         if (bitmapClearing) begin
-            if (bitmapCounter != 36864) bitmapCounter <= bitmapCounter + 16'd1; else bitmapClearing <= 0;
+            if (bitmapCounter != 36864) bitmapCounter <= bitmapCounter + 16'd1; else begin
+                bitmapClearing <= 0;
+                bitmapCursor <= 0;
+            end
         end
 
         textRAMwrite <= 0;
         bitmapRAMwrite <= 0;
-    end// end RD
+    end
+
 
 //textResolution <= {debug2, debug1};
 end
@@ -624,7 +632,7 @@ wire [ 7:0] bitmapCursorY = bitmapCursor[15:8];
 reg         bitmapRAMwrite = 0;
 // with 2 frame buffers 73728 or 17 bits 
 // offset is 144x256 ( Y 0-143 first buffer, Y 144-287 second buffer)
-reg bitmapReadBuffer = 1;
+reg bitmapReadBuffer = 0;
 
 reg bitmapAutoX = 0;
 reg bitmapAutoY = 0;
