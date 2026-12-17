@@ -719,7 +719,7 @@ wire [8:0] bitmapReadAddressY = bitmapReadBuffer ? ({1'b0, bitmapY[7:0]} + 9'd14
 wire [ 8:0] bitmapWriteAddressY = bitmapWriteBuffer ? ({1'b0, bitmapCursorLast[15:8]} + 9'd144) : {1'b0, bitmapCursorLast[15:8]};
 wire [16:0] bitmapWriteAddress = { bitmapWriteAddressY, bitmapCursorLast[7:0] };
 
-wire [ 8:0] bitmapClearAddressY = bitmapReadBuffer ? ({1'b0, bitmapCounter[15:8]} + 9'd144) : {1'b0, bitmapCounter[15:8]};
+wire [ 8:0] bitmapClearAddressY = bitmapClearBuffer ? ({1'b0, bitmapCounter[15:8]} + 9'd144) : {1'b0, bitmapCounter[15:8]};
 wire [16:0] bitmapClearAddress = { bitmapClearAddressY, bitmapCounter[7:0] };
 
 always @(posedge videoClock) begin    
