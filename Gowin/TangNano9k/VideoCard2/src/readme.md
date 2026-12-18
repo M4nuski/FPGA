@@ -1,114 +1,121 @@
-## Retro 8 bit VideoCard v2
-
+# Retro 8 bit VideoCard v2
+FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 - 8 bit CPU interface
 - VGA / HDMI output
-- 640x480 / 1280x720
+- Old and modern display modes: 4:3 640x480 mode / 16:9 1280x720
+- Simultaneous text and bitmap layer
+- 4bpp bitmaps: 16 x RGB565 color palette
+- RGB565 font color
 
-# Features
+## Key features
+- Resets to a known, usable state
+- Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to init.
+- Fonts can be modified by CPU
+- Text and bitmap addressing is by single byte X/Y registers, no need to calculate effictive addresses by CPU
+- Single byte instructions to clear the text and bitmap buffers, scroll the text buffer
+- Double buffer support automatic buffer data zeroing on swap, or copy, or keep
+- Write mode that update only if new value is higher, allowing basic z-buffer or UI stencils
+- Debug inputs to generate test patterns
 
-# RGB565 interface to VGA
-// 330 ohm 3.3V to 0.7 VGA
+## VGA 4:3 display mode resolutions
+| TextMode | 8x8 chars | 8x16 chars | Divider | Resolution | BitmapMode |
+|:--------:|:---------:|:----------:|:-------:|:----------:|:----------:|
+|00        |80x60      |80x30       |1        |640x480     | N/A        |
+|01        |40x30      |40x15       |2        |320x240     | N/A        |
+|10        |20x15      |20x7.5      |4        |160x120     | 0          |
+|11        |16x12      |16x6        |5        |128x96      | 1          |
 
-// 330
-// 330 = 660
-// 1000 = 1330/1320
-// 2200+100 = 2630/2640
-// 4700+220 = 5250/5280
-// 10000+220 = 10550/10560
+## HD 16:9 display mode resolutions 
+| TextMode | 8x8 chars | 8x16 chars | Divider | Resolution | BitmapMode |
+|:--------:|:---------:|:----------:|:-------:|:----------:|:----------:|
+|00        |80x45      |80x22.5     |2        |640x360     | N/A        |
+|01        |40x22.5    |40x11.25    |4        |320x180     | N/A        |
+|10        |32x18      |32x9        |5        |256x144     | 0          |
+|11        |20x11.25   |20x5.625    |8        |160x90      | 1          |
 
-// MSB
-// 220      220
-// 470      220 220   /440
-// 1000     680 220 900   470 470   940   /880
-// 2200     1000 680  1680/1760
-// 4700     3300 220  3520/3520
-// 10000    4700 2200 6900/7040
+## Registers
+(* marks default value on reset)
+| Address | Name | Description | Access |
+|:-------:|-----:|:------------|:------:|
+|0x00| DisplayControl | Main display control and status | R/W |
+| | bit 0 | 0* : VGA 640x480, 1 : HD 1280x720 | R/W |
+| | bit 1 |
+| | bit 2 |
+| | bit 3 |
+| | bit 4 | Horizontal Sync | R |
+| | bit 5 | Vertical Sync | R |
+| | bit 6 |
+| | bit 7 | Busy | R |
+|0x01|
+|0x02| TextControl | Text layer control and status | R/W 
+| | bit 0 | 0* : 8x8 Font, 1 : 8x16 Font   R/W |
+| |	bit 1 | Caret Auto Increment: Off / On*  | R/W |
+| | bit 2 | Caret Blink Off* / On  | R/W |
+| | bit 3 | CaretMode bit0  | R/W |
+| | bit 4 | CaretMode bit1  | R/W |
+| | CaretMode 0 | Caret Off*   | |
+| | CaretMode 1 | Horizontal Caret | |
+| | CaretMode 2 | Vertical Caret | |
+| | CaretMode 3 | Block Caret | |
+| | bit 6 | Text Resolution bit0  | R/W |
+| | bit 7 | Text Resolution bit1  | R/W |
+|0x03| TextCommand | Text layer commands | R/W |
+| | CMD 0x00 | Clear Screen and Home Caret  | W |
+| | CMD 0x01 | Home Caret  | W | 
+| | CMD 0x02 | Scroll Screen 1 line  | W |
+| 0x04 | TextData | Text layer data | W | 
+| 0x05 | TextData | (duplicated to allow 6301 Double Accumulator Store) | W |
+| 0x06 | TextCaretX | Text caret X position | R/W | 
+| 0x07 | TextCaretY | Text caret Y position | R/W | 
+| 0x08 | TextFontColorHigh | High byte of Font RGB565 color | R/W |
+| 0x09 | TextFontColorLow | Low byte of Font RGB565 color | R/W |
+| 0x0A |||
+| 0x0B |||
+| 0x0C | FontAddressHigh | High byte of font memory address to write | R/W |
+| 0x0D | FontAddressLow | High byte of font memory address to write | R/W |
+| 0x0E | FontData | 8 bit bitmap data for font to write at FontAddress | W |
+| 0x0F | FontData | (duplicated to allow 6301 Double Accumulator Store) | W |
+| 0x10 | BitmapControl | Bitmap layer control and status | R/W |
+| | bit 0 | BufferMode bit0 | R/W | 
+| | bit 1 | BufferMode bit1 | R/W |
+| | BufferMode 0 | Single Buffered* | |
+| | BufferMode 1 | Double Buffered - Keep on swap | |
+| | BufferMode 2 | Double Buffered - Zero on swap | TODO |
+| | BufferMode 3 | Double Buffered - Copy on swap | TODO |
+| | bit 2 | Auto posX Off* / On | R/W |
+| | bit 3 | Auto posY Off* / On | R/W |
+| | bit 4 | Inc* /Dec posX on writes | R/W |
+| | bit 5 | Inc* /Dec posY on writes | R/W |
+| | bit 6 | Write if higher | TODO |
+| | bit 7 | Bitmap Resolution | R/W | 
+| 0x11 | BitmapCommand | Bitmap layer commands | W |
+| | CMD 0x00 | Clear display buffer | W |
+| | CMD 0x01 | Clear write buffer | W |
+| | CMD 0x02 | Swap buffers immediate | W |
+| | CMD 0x03 | Swap buffers next VSync | W |
+| 0x12 | BitmapData | Bitmap layer data | W | 
+| 0x13 | BitmapData | (duplicated to allow 6301 Double Accumulator Store) | W | 
+| 0x14 | BitmapPositionXh | (high byte for forward compatibility) | TODO | 
+| 0x15 | BitmapPositionX | Bitmap position X | R/W |
+| 0x16 | BitmapPositionYh |(high byte for forward compatibility) | TODO | 
+| 0x17 | BitmapPositionY | Bitmap position Y | R/W |
+| 0x18 | BitmapPaletteHigh | High byte of palette RGB565 color | R/W |
+| 0x19 | BitmapPaletteLow | Low byte of palette RGB565 color | R/W |
+| 0x1A | BitmapPaletteIndex | Writes will set palette color at this Index per High and Low values | W |
+| 0x1B |
+| 0x1C |
+| 0x1D |
+| 0x1E |
+| 0x1F |
 
-# VGA display mode resolutions
-- 00 640x480 4:3  div 1 80x60 / 80x30  - 4800 chars
-- 01 320x240 4:3  div 2 40x30 / 40x15  - 76800 pixels/frame
-- 10 160x120 4:3  div 4 20x15 / 20x7.5 - 19200 pixels/frame x3 buffers = 57600 bytes (28800 in 4 bpp)
-- 11 128x96  4:3  div 5 16x12 / 16x6   - 12288 pixels/frame x3 buffers = 36864 bytes (18432 in 4 bpp)
 
-# HD display mode resolutions 
-- 00 640x360 16:9 div 2 80x45 / 80x22.5
-- 01 320x180 16:9 div 4 40x22.5 / 40x11.25  - 57600 pixels/frame
-- 10 256x144 16:9 div 5 32x18 / 32x9        - 36864 pixels/frame x3 buffers = 110592 bytes (55296 in 4bpp)
-- 11 160x90  16:9 div 8 20x11.25 / 20x5.625 - 14400 pixels/frame x3 buffers =  43200 bytes (21600 in 4bpp)
+### RGB565 passive interface to VGA
 
-# Registers
-00 DisplayControl and Status (R/W)
-	b0 Aspect Ratio 4:3* (640x480) / 16:9 (1280x720)
-	b1
-	b2 
-	b3 
-	b4 HSync
-	b5 VSync
-	b6 
-	b7 Busy
-01
-02 TextControl (R/W)
-	b0 Font Type: 8x8* / 16x8
-	b1 Caret Auto Increment: Off / On*
-    b2 Caret Blink Off* / On
-    b3 Caret Mode bit0
-    b4 Caret Mode bit1
-        00 Caret Off*
-        01 Caret Horizontal
-        10 Caret Vertical
-        11 Caret Block
-	b6 Text Resolution bit0
-	b7 Text Resolution bit1
-        00* 4:3 div 1, 16:9 div 2  
-        01  4:3 div 2, 16:9 div 4
-        10  4:3 div 4, 16:9 div 5
-        00  4:3 div 5, 16:9 div 8
-03 TextCommand
-	00 Clear Screen and Home Caret
-	01 Home Caret
-	02 Scroll Screen 1 line
-04 TextData
-05 TextData (duplicated to allow 6301 Double Accumulator Store)
-06 TextCaretX (R/W)
-07 TextCaretY (R/W)
-08 TextFontColorHigh (RGB565) (R/W)
-09 TextFontColorLow  (RGB565) (R/W)
-0A
-0B
-0C FontAddressHigh
-0D FontAddressLow
-0E FontData 
-0F FontData (duplicated to allow 6301 Double Accumulator Store)
-
-10 BitmapControl (R/W)
-	b0 BufferMode bit0 
-	b1 BufferMode bit1
-        00 Single Buffered*
-        01 Double Buffered - Keep on swap
-        10 Double Buffered - Zero on swap  // TODO
-        11 Double Buffered - Copy on swap  // TODO
-	b2 Auto posX Off* / On
-	b3 Auto posY Off* / On
-	b4 Inc* /Dec posX
-	b5 Inc* /Dec posY
-	b6 Write if higher // TODO
-	b7 Bitmap Resolution 
-11 BitmapCommand
-	00 Clear display buffer
-	01 Clear write buffer
-	02 Swap buffers immediate
-	03 Swap buffers next VSync
-12 BitmapData (duplicated to allow 6301 Double Accumulator Store)
-13 BitmapData
-14 //BitmapPositionX (high byte) (forward compatibility?)
-15 BitmapPositionX (R/W)
-16 //BitmapPositionY (high byte) (forward compatibility?)
-17 BitmapPositionY (R/W)
-18 BitmapPaletteHigh (RGB565)
-19 BitmapPaletteLow  (RGB565)
-1A BitmapPaletteIndex writes will set palette color at Index per High and Low values
-1B
-1C
-1D
-1E
-1F
+VGA connector having a 330 ohm 
+Values to match bit weights 
+- MSB-- 220
+- MSB-1 220 + 220
+- MSB-2 680 + 220 
+- MSB-3 1000 + 680 
+- MSB-4 3300 + 220 
+- MSB-5 4700 + 2200
