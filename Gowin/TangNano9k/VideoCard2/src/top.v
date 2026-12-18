@@ -299,6 +299,32 @@ reg [7:0] textDataIn;
 reg bitmapClearing = 0;
 assign busy = textClearing | bitmapClearing | textScrolling;
 
+reg [1:0] bitmapBufferMode = 0;
+reg       bitmapWriteIfHigher = 0;
+reg [3:0] bitmapCursorMode = 0;
+//	b2 Auto posX
+//	b3 Auto posY
+//	b4 Inc/Dec posX
+//	b5 Inc/Dec posY
+
+reg [15:0] bitmapCursorNext;
+always @(*) begin
+    if (bitmapCursorMode[0]) begin          // Auto posX
+        if (bitmapCursorMode[2] == 0) begin // Inc
+            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] + 8'd1) }; 
+        end else begin                      // Dec
+            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] - 8'd1) }; 
+        end
+    end else if (bitmapCursorMode[1]) begin // Auto posY
+        if (bitmapCursorMode[3] == 0) begin // Inc
+            bitmapCursorNext = { (bitmapCursor[15:8] + 8'd1), bitmapCursor[7:0] }; 
+        end else begin                      // Dec
+            bitmapCursorNext = { (bitmapCursor[15:8] - 8'd1), bitmapCursor[7:0] }; 
+        end
+    end else bitmapCursorNext = bitmapCursor;
+end
+
+
 always @(posedge XTAL_IN) begin
     WRnSR <= { WRnSR[2:0], WRn };
     //RDnSR <= { RDnSR[2:0], RDn };
@@ -320,10 +346,10 @@ always @(posedge XTAL_IN) begin
 
 
         5'h02: begin //TextControl       
-            fontSize <= inputData[0];  //	b0 Font type 8x8 / 16x8       
-            cursorVisible <= inputData[1]; //	b1 Cursor Off / Cursor On       
-            cursorBlink <= inputData[2]; //	b2 Blink Off / Blink On       
-            cursorInc <= inputData[3]; //	b3 CursorInc Off / CursorInc On       
+            fontSize       <= inputData[0];  //	b0 Font type 8x8 / 16x8       
+            cursorVisible  <= inputData[1]; //	b1 Cursor Off / Cursor On       
+            cursorBlink    <= inputData[2]; //	b2 Blink Off / Blink On       
+            cursorInc      <= inputData[3]; //	b3 CursorInc Off / CursorInc On       
             cursorVertical <= inputData[4]; //	b4 cursor horizontal / vertical    
             // b5
             textResolution <= inputData[7:6];//	b6 B7 Text Resolution
@@ -387,14 +413,10 @@ always @(posedge XTAL_IN) begin
 
 
         5'h10: begin // BitmapControl
-            bitmapDoubleBuffered <= inputData[0]; //b0 Single buffer / Double buffer
-        //b1 Double buffer: Copy on swap / Clear on swap
-        //b2 Auto posX
-        //b3 Auto posY
-        //b4 Inc/Dec posX
-        //b5 Inc/Dec posY
-        //b6 Write if higher
-            bitmapResolution <= inputData[7]; //b7Bitmap Resolution bit0
+            bitmapBufferMode <= inputData[1:0];
+            bitmapCursorMode <= inputData[5:2];
+            bitmapWriteIfHigher <= inputData[6];
+            bitmapResolution <= inputData[7]; 
         end
 
         5'h11: begin // BitmapCommand
@@ -424,13 +446,13 @@ always @(posedge XTAL_IN) begin
         5'h12: begin // BitmapData 
             bitmapRAMwrite <= 1;
             bitmapCursorLast <=  bitmapCursor;
-            // TODO auto increment
+            bitmapCursor <= bitmapCursorNext;
             bitmapDataIn <= inputData[3:0];
         end
-        5'h13: begin // BitmapData // TODO same as 12
+        5'h13: begin // BitmapData // same as 0x12
             bitmapRAMwrite <= 1;
             bitmapCursorLast <= bitmapCursor;
-            // TODO auto increment
+            bitmapCursor <= bitmapCursorNext;
             bitmapDataIn <= inputData[3:0];
         end
 
@@ -453,6 +475,32 @@ always @(posedge XTAL_IN) begin
     end else if (RDn == 0) begin // BUS READ
         case (inputAddress)
         5'h00: outputData <= { busy, 1'b0, VSYNC, HSYNC, 1'b0, 1'b0, 1'b0, videoMode };
+
+        5'h02: begin //TextControl       
+            outputData[0] <= fontSize;  //	b0 Font type 8x8 / 16x8       
+            outputData[1] <= cursorVisible; //	b1 Cursor Off / Cursor On       
+            outputData[2] <= cursorBlink; //	b2 Blink Off / Blink On       
+            outputData[3] <= cursorInc; //	b3 CursorInc Off / CursorInc On       
+            outputData[4] <= cursorVertical; //	b4 cursor horizontal / vertical    
+            outputData[5] <= 1'b0; // b5
+            outputData[7:6] <= textResolution;//	b6 B7 Text Resolution
+        end
+
+        5'h06: outputData <= textCursorX; // CursorX
+        5'h07: outputData <= textCursorY; // CursorY       
+
+        5'h10: begin // BitmapControl
+            outputData[1:0] <= bitmapBufferMode;
+            outputData[5:2] <= bitmapCursorMode;
+            outputData[6]   <= bitmapWriteIfHigher;
+            outputData[7]   <= bitmapResolution; 
+        end
+
+        //5'h14:
+        5'h15: outputData <= bitmapCursor[ 7:0]; // BitmapPositionX
+        //5'h16:
+        5'h17: outputData <= bitmapCursor[15:8]; // BitmapPositionY
+
         endcase
         
 
@@ -580,7 +628,7 @@ always @(posedge videoClock) begin
     // step 3, fontBit from fontROM font data output
 
     // step 4 is output composer
-    fontBit <= fontDataOut2[videoMode ? fontBitAddress3 : fontBitAddress4];
+    fontBit <= fontDataOut2[videoMode ? fontBitAddress3 : fontBitAddress4] ^ carretBit2;
 end
 
 
@@ -607,16 +655,6 @@ Gowin_SDPB_4800_8 textRAM(
 //6143 = 0x17FF = b'0001 0111 1111 1111 bbbb b'
 //2047 = 0x07FF = b'0000 0111 1111 1111'
 
-//Gowin_SP_6k_8 fontRAM(
-//    .dout(fontDataOut), //output [7:0] dout
-//    .clk(textRAMClock), //input clk
-//    .oce(1'b1), //input oce
-//    .ce(1'b1), //input ce
-//    .reset(1'b0), //input reset
-//    .wre(1'b0), //input wre
-//    .ad(fontRAMaddress), //input [12:0] ad
-//    .din(8'd0) //input [7:0] din
-//);
 Gowin_SDPB_6k_8 fontRAM(
     .dout(fontDataOut), //output [7:0] dout
     .clka(~XTAL_IN), //input clka
@@ -630,6 +668,8 @@ Gowin_SDPB_6k_8 fontRAM(
     .din(fontDataIn), //input [7:0] din
     .adb(fontRAMaddress) //input [12:0] adb
 );
+
+
 
 // Bitmap generator
 
@@ -681,6 +721,7 @@ reg  [16:0] bitmapReadAddress;
 reg  [ 3:0] bitmapColorIndex = 0;
 reg  [15:0] bitmapCounter = 36864;
 reg  [ 3:0] bitmapDataIn = 0;
+wire  [ 3:0] bitmapDataReadBack = 0;
 reg  [15:0] bitmapCursor = 0;
 reg  [15:0] bitmapCursorLast = 0;
 wire [ 7:0] bitmapCursorX = bitmapCursor[ 7:0];
@@ -690,9 +731,9 @@ reg         bitmapSwapNext = 0;
 // with 2 frame buffers 73728 or 17 bits 
 // offset is 144x256 ( Y 0-143 first buffer, Y 144-287 second buffer)
 
-reg bitmapDoubleBuffered = 0;
-reg bitmapBufferSelector = 0;
-reg bitmapClearSelector = 0;// 0 is read/display buffer, 1 is write buffer
+wire bitmapDoubleBuffered = (bitmapBufferMode != 2'b00);
+reg  bitmapBufferSelector = 0;
+reg  bitmapClearSelector = 0;// 0 is read/display buffer, 1 is write buffer
 
 // single buffered  d=0
 // s  RB WB CdB CdB0 CwB1
@@ -707,11 +748,6 @@ reg bitmapClearSelector = 0;// 0 is read/display buffer, 1 is write buffer
 wire bitmapReadBuffer  = bitmapDoubleBuffered & ( bitmapBufferSelector);
 wire bitmapWriteBuffer = bitmapDoubleBuffered & (~bitmapBufferSelector);
 wire bitmapClearBuffer = bitmapDoubleBuffered & (bitmapClearSelector ? bitmapWriteBuffer : bitmapReadBuffer);
-
-reg bitmapAutoX = 0;
-reg bitmapAutoY = 0;
-reg bitmapDirX = 0;
-reg bitmapDirY = 0;
 
 wire [8:0] bitmapReadAddressY = bitmapReadBuffer ? ({1'b0, bitmapY[7:0]} + 9'd144) : {1'b0, bitmapY[7:0]};
 //bitmapReadAddress is sync with videoClock
@@ -733,18 +769,24 @@ always @(posedge videoClock) begin
 end
 
 
-Gowin_SDPB_73728_4 bitmapRAM(
-    .dout(bitmapDataOut), //output [3:0] dout
-    .clka(XTAL_IN), //input clka
-    .cea(bitmapClearing | bitmapRAMwrite), //input cea
+Gowin_DPB_73728_4 bitmapRAM(
+    .cea(1'b1), //input cea
     .reseta(1'b0), //input reseta
-    .clkb(videoClock), //input clkb
+    .wrea(bitmapClearing | bitmapRAMwrite), //input wrea
+    .clka(XTAL_IN), //input clka
+    .ocea(1'b1), //input ocea
+    .ada(bitmapClearing ? bitmapClearAddress : bitmapWriteAddress), //input [16:0] ada
+    .dina(bitmapDataIn), //input [3:0] dina
+    .douta(bitmapDataReadBack), //output [3:0] douta
+
     .ceb(1'b1), //input ceb
     .resetb(1'b0), //input resetb
-    .oce(1'b1), //input oce
-    .ada(bitmapClearing ? bitmapClearAddress : bitmapWriteAddress), //input [16:0] ada
-    .din(bitmapDataIn), //input [3:0] din
-    .adb(bitmapReadAddress) //input [16:0] adb
+    .wreb(1'b0), //input wreb
+    .clkb(videoClock), //input clkb
+    .oceb(1'b1), //input oceb
+    .adb(bitmapReadAddress), //input [16:0] adb
+    .dinb(4'd0), //input [3:0] dinb
+    .doutb(bitmapDataOut) //output [3:0] doutb
 );
 
 endmodule
@@ -807,9 +849,20 @@ endmodule
 0E FontData 
 0F FontData (duplicated to allow 6301 Double Accumulator Store)
 
+
+{ BufferMode1, BufferMode0 }
+    0: Single Buffer
+    1: Double Buffer, Keep on swap
+    2: Double Buffer, Copy on swap
+    3: Double Buffer, Clear on swap
+
 10 BitmapControl
-	b0 Single buffer / Double buffer
-	b1 Double buffer: Copy on swap / Clear on swap
+	b0 BufferMode0 
+	b1 BufferMode1
+        00 Single Buffered
+        01 Double Buffered - Keep on swap
+        10 Double Buffered - Zero on swap
+        11 Double Buffered - Copy on swap
 	b2 Auto posX
 	b3 Auto posY
 	b4 Inc/Dec posX
@@ -830,7 +883,7 @@ endmodule
 17 BitmapPositionY
 18 BitmapPaletteHigh (RGB565)
 19 BitmapPaletteLow  (RGB565)
-1A BitmapPaletteIndex writes will set palette colors at Index per High and Low values
+1A BitmapPaletteIndex writes will set palette color at Index per High and Low values
 1B
 1C
 1D
