@@ -306,22 +306,27 @@ reg [3:0] bitmapCursorMode = 0;
 //	b3 Auto posY
 //	b4 Inc/Dec posX
 //	b5 Inc/Dec posY
-reg [15:0] bitmapCursorNext;
-always @(*) begin
-    if (bitmapCursorMode[0]) begin          // Auto posX
-        if (bitmapCursorMode[2] == 0) begin // Inc
-            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] + 8'd1) }; 
-        end else begin                      // Dec
-            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] - 8'd1) }; 
-        end
-    end else if (bitmapCursorMode[1]) begin // Auto posY
-        if (bitmapCursorMode[3] == 0) begin // Inc
-            bitmapCursorNext = { (bitmapCursor[15:8] + 8'd1), bitmapCursor[7:0] }; 
-        end else begin                      // Dec
-            bitmapCursorNext = { (bitmapCursor[15:8] - 8'd1), bitmapCursor[7:0] }; 
-        end
-    end else bitmapCursorNext = bitmapCursor;
-end
+wire [15:0] bitmapCursorNext = { bitmapCursorNextY, bitmapCursorNextX } ;
+wire [ 7:0] bitmapCursorNextX = bitmapCursorMode[0] ? bitmapCursorNextAutoX : bitmapCursor[ 7:0];
+wire [ 7:0] bitmapCursorNextY = bitmapCursorMode[1] ? bitmapCursorNextAutoY : bitmapCursor[15:8];
+wire [ 7:0] bitmapCursorNextAutoX = bitmapCursorMode[2] ? bitmapCursor[ 7:0] - 8'd1 : bitmapCursor[ 7:0] + 8'd1;
+wire [ 7:0] bitmapCursorNextAutoY = bitmapCursorMode[3] ? bitmapCursor[15:8] - 8'd1 : bitmapCursor[15:8] + 8'd1;
+
+//always @(*) begin
+//    if (bitmapCursorMode[0]) begin          // Auto posX
+//        if (bitmapCursorMode[2] == 0) begin // Inc
+//            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] + 8'd1) }; 
+//        end else begin                      // Dec
+//            bitmapCursorNext = { bitmapCursor[15:8], (bitmapCursor[7:0] - 8'd1) }; 
+//        end
+//    end else if (bitmapCursorMode[1]) begin // Auto posY
+//        if (bitmapCursorMode[3] == 0) begin // Inc
+//            bitmapCursorNext = { (bitmapCursor[15:8] + 8'd1), bitmapCursor[7:0] }; 
+//        end else begin                      // Dec
+//            bitmapCursorNext = { (bitmapCursor[15:8] - 8'd1), bitmapCursor[7:0] }; 
+//        end
+//    end else bitmapCursorNext = bitmapCursor;
+//end
 
 
 always @(posedge XTAL_IN) begin
@@ -385,12 +390,8 @@ always @(posedge XTAL_IN) begin
             textCursorLast <= textCursor;
         end
 
-        5'h06: begin // CursorX
-            textCursor <= (textCursorY * fixedTextWidth) + inputData;
-        end
-        5'h07: begin // CursorY
-            textCursor <= (inputData * fixedTextWidth) + textCursorX;
-        end
+        5'h06: textCursor <= (textCursorY * fixedTextWidth) + inputData; // CursorX            
+        5'h07: textCursor <= (inputData * fixedTextWidth) + textCursorX; // CursorY 
         5'h08: fontColor[15:8] <= inputData;
         5'h09: fontColor[ 7:0] <= inputData;
         //5'h0A:
