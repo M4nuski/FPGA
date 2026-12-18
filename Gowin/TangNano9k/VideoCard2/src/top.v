@@ -306,7 +306,6 @@ reg [3:0] bitmapCursorMode = 0;
 //	b3 Auto posY
 //	b4 Inc/Dec posX
 //	b5 Inc/Dec posY
-
 reg [15:0] bitmapCursorNext;
 always @(*) begin
     if (bitmapCursorMode[0]) begin          // Auto posX
@@ -346,11 +345,10 @@ always @(posedge XTAL_IN) begin
 
 
         5'h02: begin //TextControl       
-            fontSize       <= inputData[0];  //	b0 Font type 8x8 / 16x8       
-            cursorVisible  <= inputData[1]; //	b1 Cursor Off / Cursor On       
-            cursorBlink    <= inputData[2]; //	b2 Blink Off / Blink On       
-            cursorInc      <= inputData[3]; //	b3 CursorInc Off / CursorInc On       
-            cursorVertical <= inputData[4]; //	b4 cursor horizontal / vertical    
+            fontSize       <= inputData[0];  //	b0 Font type 8x8 / 16x8    
+            caretInc       <= inputData[1]; //	b1 Auto Inc Off / Auto Inc On     
+            caretBlink     <= inputData[2]; //	b2 Blink Off / Blink On      
+            caretMode      <= inputData[4:3];
             // b5
             textResolution <= inputData[7:6];//	b6 B7 Text Resolution
         end
@@ -373,7 +371,7 @@ always @(posedge XTAL_IN) begin
         5'h04: begin
             textRAMwrite <= 1;
             textDataIn <= inputData;
-            if (cursorInc) begin
+            if (caretInc) begin
                 if (textCursorX == lineTextWidthMinus1) textCursor <= textCursor - lineTextWidthMinus1 + fixedTextWidth; else textCursor <= textCursor + 13'd1; 
             end
             textCursorLast <= textCursor;
@@ -381,7 +379,7 @@ always @(posedge XTAL_IN) begin
         5'h05: begin // same as 0x04
             textRAMwrite <= 1;
             textDataIn <= inputData;
-            if (cursorInc) begin
+            if (caretInc) begin
                 if (textCursorX == lineTextWidthMinus1) textCursor <= textCursor - lineTextWidthMinus1 + fixedTextWidth; else textCursor <= textCursor + 13'd1; 
             end
             textCursorLast <= textCursor;
@@ -477,17 +475,18 @@ always @(posedge XTAL_IN) begin
         5'h00: outputData <= { busy, 1'b0, VSYNC, HSYNC, 1'b0, 1'b0, 1'b0, videoMode };
 
         5'h02: begin //TextControl       
-            outputData[0] <= fontSize;  //	b0 Font type 8x8 / 16x8       
-            outputData[1] <= cursorVisible; //	b1 Cursor Off / Cursor On       
-            outputData[2] <= cursorBlink; //	b2 Blink Off / Blink On       
-            outputData[3] <= cursorInc; //	b3 CursorInc Off / CursorInc On       
-            outputData[4] <= cursorVertical; //	b4 cursor horizontal / vertical    
-            outputData[5] <= 1'b0; // b5
-            outputData[7:6] <= textResolution;//	b6 B7 Text Resolution
+            outputData[0]   <= fontSize;  //	b0 Font type 8x8 / 16x8       
+            outputData[1]   <= caretInc;   //	b1 Auto Inc Off / Auto Inc On     
+            outputData[2]   <= caretBlink; //	b2 Blink Off / Blink On      
+            outputData[4:3] <= caretMode;  // b3 b4 Caret Mode
+            outputData[7:6] <= textResolution;//	b6 b7 Text Resolution
         end
 
         5'h06: outputData <= textCursorX; // CursorX
-        5'h07: outputData <= textCursorY; // CursorY       
+        5'h07: outputData <= textCursorY; // CursorY     
+
+        5'h08: outputData <= fontColor[15:8];
+        5'h09: outputData <= fontColor[ 7:0]; 
 
         5'h10: begin // BitmapControl
             outputData[1:0] <= bitmapBufferMode;
@@ -566,10 +565,15 @@ reg  [ 7:0] fontDataOut2, fontDataOut3;
 reg  [ 2:0] textX20;
 reg  [ 3:0] textY30;
 
-reg cursorVisible = 1;
-reg cursorBlink = 1;
-reg cursorInc = 1;
-reg cursorVertical = 1;
+reg  [1:0] caretMode = 0;
+// 00 Off
+// 01 Horizontal
+// 10 Vertical
+// 11 Block
+wire caretVisible = caretMode != 2'b00;
+reg  caretBlink = 1;
+reg  caretInc = 1;
+
 
 reg  [12:0] textCursor;
 reg  [12:0] textCursorLast;
@@ -594,10 +598,13 @@ reg         textScrolling = 0;
 // 16x8 128
 
 
- 
-wire carretGen = cursorVertical ? (textX20 == 3'b000) : (fontSize ? textY30 == 4'b1111 : textY30[2:0] == 3'b111);
-wire carretBit = ((cursorVisible & !cursorBlink) | (cursorVisible & cursorBlink & blinkCount[23])) & (textOutAddress == textCursor) & carretGen;
-reg  carretBit2;
+wire caretH = fontSize ? textY30 == 4'b1111 : textY30[2:0] == 3'b111;
+wire caretV = textX20 == 3'b000;
+
+wire caretGen = (caretH & caretMode[0]) | (caretV & caretMode[1]) | (caretMode == 2'b11);
+//wire caretGen = cursorVertical ? (textX20 == 3'b000) : (fontSize ? textY30 == 4'b1111 : textY30[2:0] == 3'b111);
+wire caretBit = ((caretVisible & !caretBlink) | (caretVisible & caretBlink & blinkCount[23])) & (textOutAddress == textCursor) & caretGen;
+reg  caretBit2, caretBit3, caretBit4;
 
 wire [12:0] textRAMaddressYselector = fontSize ? (textY[8:4] * fixedTextWidth)    : (textY[8:3] * fixedTextWidth);     // X/8 max 80, Y/8:16 max 60:30, address max 4800:2400  13bits
 wire [15:0] fontAddress = fontSize ? {1'b0, textDataOut, textY30, textX20 } : { 2'b10, textDataOut, textY30[2:0], textX20 };
@@ -612,8 +619,9 @@ always @(posedge videoClock) begin
     textY30 <= textY[3:0];
 
 //textDataOut <= textX[3] ? 8'h41 : 8'h42;
-    carretBit2 <= carretBit; // step 2 because it uses textOutAddress
-
+    caretBit2 <= caretBit; // step 2 because it uses textOutAddress
+    caretBit3 <= caretBit2; 
+    caretBit4 <= caretBit3; 
     // step 2, fontROM address from textRAM char index output
     fontBitAddress <= ~fontAddress[ 2: 0]; 
     fontRAMaddress =   fontAddress[15: 3]; 
@@ -628,7 +636,7 @@ always @(posedge videoClock) begin
     // step 3, fontBit from fontROM font data output
 
     // step 4 is output composer
-    fontBit <= fontDataOut2[videoMode ? fontBitAddress3 : fontBitAddress4] ^ carretBit2;
+    fontBit <= fontDataOut2[videoMode ? fontBitAddress4 : fontBitAddress4] ^ (videoMode ? caretBit4 : caretBit4);
 end
 
 
@@ -814,7 +822,7 @@ endmodule
 //Registers:
 /*
 00 DisplayControl and Status (R/W)
-	b0 Aspect Ratio 4:3 (640x480) / 16:9 (1280x720)
+	b0 Aspect Ratio 4:3* (640x480) / 16:9 (1280x720)
 	b1
 	b2 
 	b3 
@@ -823,25 +831,32 @@ endmodule
 	b6 
 	b7 Busy
 01
-02 TextControl
-	b0 Font Type: 8x8 / 16x8
-	b1 Cursor: Off / On
-	b2 Blink: Off / On
-	b3 Cursor Auto Increment: Off / On
-	b4 Cursor Bar: Horizontal / Vertical
-	b5
+02 TextControl (R/W)
+	b0 Font Type: 8x8* / 16x8
+	b1 Caret Auto Increment: Off / On*
+    b2 Caret Blink Off* / On
+    b3 Caret Mode bit0
+    b4 Caret Mode bit1
+        00 Caret Off*
+        01 Caret Horizontal
+        10 Caret Vertical
+        11 Caret Block
 	b6 Text Resolution bit0
 	b7 Text Resolution bit1
+        00* 4:3 div 1, 16:9 div 2  
+        01  4:3 div 2, 16:9 div 4
+        10  4:3 div 4, 16:9 div 5
+        00  4:3 div 5, 16:9 div 8
 03 TextCommand
-	00 Clear Screen and Home Cursor
-	01 Home Cursor
+	00 Clear Screen and Home Caret
+	01 Home Caret
 	02 Scroll Screen 1 line
 04 TextData
 05 TextData (duplicated to allow 6301 Double Accumulator Store)
-06 TextCursorX
-07 TextCursorY
-08 TextFontColorHigh (RGB565)
-09 TextFontColorLow  (RGB565)
+06 TextCaretX (R/W)
+07 TextCaretY (R/W)
+08 TextFontColorHigh (RGB565) (R/W)
+09 TextFontColorLow  (RGB565) (R/W)
 0A
 0B
 0C FontAddressHigh
@@ -849,27 +864,19 @@ endmodule
 0E FontData 
 0F FontData (duplicated to allow 6301 Double Accumulator Store)
 
-
-{ BufferMode1, BufferMode0 }
-    0: Single Buffer
-    1: Double Buffer, Keep on swap
-    2: Double Buffer, Copy on swap
-    3: Double Buffer, Clear on swap
-
-10 BitmapControl
-	b0 BufferMode0 
-	b1 BufferMode1
-        00 Single Buffered
+10 BitmapControl (R/W)
+	b0 BufferMode bit0 
+	b1 BufferMode bit1
+        00 Single Buffered*
         01 Double Buffered - Keep on swap
         10 Double Buffered - Zero on swap
         11 Double Buffered - Copy on swap
-	b2 Auto posX
-	b3 Auto posY
-	b4 Inc/Dec posX
-	b5 Inc/Dec posY
-	b6 Write if higher
-	b7 Bitmap Resolution bit0
-	//Bitmap Resolution bit1 (==1) (only the 2 lowest resolutions for bitmap mode)
+	b2 Auto posX Off* / On
+	b3 Auto posY Off* / On
+	b4 Inc* /Dec posX
+	b5 Inc* /Dec posY
+	b6 Write if higher 
+	b7 Bitmap Resolution 
 11 BitmapCommand
 	00 Clear display buffer
 	01 Clear write buffer
@@ -878,9 +885,9 @@ endmodule
 12 BitmapData (duplicated to allow 6301 Double Accumulator Store)
 13 BitmapData
 14 //BitmapPositionX (high byte) (forward compatibility?)
-15 BitmapPositionX
+15 BitmapPositionX (R/W)
 16 //BitmapPositionY (high byte) (forward compatibility?)
-17 BitmapPositionY
+17 BitmapPositionY (R/W)
 18 BitmapPaletteHigh (RGB565)
 19 BitmapPaletteLow  (RGB565)
 1A BitmapPaletteIndex writes will set palette color at Index per High and Low values
