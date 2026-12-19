@@ -1,17 +1,17 @@
 # Retro 8 bit VideoCard v2
-FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
+FPGA verilog code to use a SiPeed TangNano 9K as a retro computer video card
 - 8 bit CPU interface
-- VGA / HDMI output
-- Old and modern display modes: 4:3 640x480 and 16:9 1280x720
+- Dual VGA + HDMI output
+- Classic and modern display modes: 4:3 @ 640x480 and 16:9 @ 1280x720
 - Simultaneous text and bitmap layer
 - 4bpp bitmaps: 16 x RGB565 color palette
 - RGB565 font color
 
 ## Key features
 - Resets to a known, usable state
-- Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to init
+- Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to initialize
 - Fonts can be modified by CPU
-- Text and bitmap addressing is by single byte X/Y registers, no need to calculate effictive addresses by CPU
+- Text and bitmap addressing are by single byte X-Y registers, no need to calculate effictive addresses by CPU
 - Single byte instructions to clear the text and bitmap buffers, scroll the text buffer etc
 - Double buffer support automatic buffer data zeroing on swap, or copy, or keep both as is
 - Write mode that update only if new value is higher, allowing basic z-buffer or UI stencils
@@ -95,9 +95,9 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 | | CMD 0x03 | Swap buffers next VSync | W |
 | 0x12 | BitmapData | Bitmap layer data | W | 
 | 0x13 | BitmapData | (duplicated to allow 6301 Double Accumulator Store) | W | 
-| 0x14 | BitmapPositionXh | (high byte for forward compatibility) | TODO | 
+| 0x14 | BitmapPositionXh | (high byte for forward compatibility) |  | 
 | 0x15 | BitmapPositionX | Bitmap position X | R/W |
-| 0x16 | BitmapPositionYh |(high byte for forward compatibility) | TODO | 
+| 0x16 | BitmapPositionYh |(high byte for forward compatibility) |  | 
 | 0x17 | BitmapPositionY | Bitmap position Y | R/W |
 | 0x18 | BitmapPaletteHigh | High byte of palette RGB565 color | R/W |
 | 0x19 | BitmapPaletteLow | Low byte of palette RGB565 color | R/W |

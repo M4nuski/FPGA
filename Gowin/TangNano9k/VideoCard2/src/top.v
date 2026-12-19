@@ -168,14 +168,14 @@ wire [9:0] xMux [4:0]; // 1024 max
 assign xMux[0] = COL[ 9:0]; // div 1
 assign xMux[1] = COL[10:1]; // div 2
 assign xMux[2] = { 1'b0, COL[10:2]}; // div 4
-assign xMux[3] = { 2'b0, COLd5};            // div 5
+assign xMux[3] = { 2'b0, COLd5};     // div 5
 assign xMux[4] = { 2'b0, COL[10:3]}; // div 8
 
 wire [8:0] yMux [4:0]; // 512 max
 assign yMux[0] = LINE[8:0]; // div 1
 assign yMux[1] = LINE[9:1]; // div 2
 assign yMux[2] = { 1'b0, LINE[9:2]}; // div 4
-assign yMux[3] = { 1'b0, LINEd5};           // div 5
+assign yMux[3] = { 1'b0, LINEd5};    // div 5
 assign yMux[4] = { 2'b0, LINE[9:3]}; // div 8
 
 wire [9:0] textX   = videoMode ? xMux[     textResolution+1] : xMux[     textResolution];
@@ -219,7 +219,6 @@ end
 
 
 // Test pattern generation
-
 
 
 wire test_en = test0 | test1;
@@ -296,6 +295,9 @@ wire [ 7:0] bitmapCursorNextX = bitmapCursorMode[0] ? bitmapCursorNextAutoX : bi
 wire [ 7:0] bitmapCursorNextY = bitmapCursorMode[1] ? bitmapCursorNextAutoY : bitmapCursor[15:8];
 wire [ 7:0] bitmapCursorNextAutoX = bitmapCursorMode[2] ? bitmapCursor[ 7:0] - 8'd1 : bitmapCursor[ 7:0] + 8'd1;
 wire [ 7:0] bitmapCursorNextAutoY = bitmapCursorMode[3] ? bitmapCursor[15:8] - 8'd1 : bitmapCursor[15:8] + 8'd1;
+
+reg bitmapConditionalWrite = 0;
+
 
 
 always @(posedge XTAL_IN) begin
@@ -407,21 +409,17 @@ always @(posedge XTAL_IN) begin
             end
         end 
 
-
-	
-	
-
-        5'h12: begin // BitmapData 
-            bitmapRAMwrite <= 1;
+        5'h12: begin // BitmapData            
             bitmapCursorLast <=  bitmapCursor;
             bitmapCursor <= bitmapCursorNext;
-            bitmapDataIn <= inputData[3:0]; // TODO write if higher
+            bitmapDataIn <= inputData[3:0]; 
+            if (bitmapWriteIfHigher == 0) bitmapRAMwrite <= 1; else bitmapConditionalWrite <= 1;
         end
-        5'h13: begin // BitmapData // same as 0x12
-            bitmapRAMwrite <= 1;
-            bitmapCursorLast <= bitmapCursor;
+        5'h13: begin // BitmapData same as 0x12
+            bitmapCursorLast <=  bitmapCursor;
             bitmapCursor <= bitmapCursorNext;
-            bitmapDataIn <= inputData[3:0];
+            bitmapDataIn <= inputData[3:0]; 
+            if (bitmapWriteIfHigher == 0) bitmapRAMwrite <= 1; else bitmapConditionalWrite <= 1;
         end
 
         //5'h14:
@@ -445,11 +443,11 @@ always @(posedge XTAL_IN) begin
         5'h00: outputData <= { busy, 1'b0, VSYNC, HSYNC, 1'b0, 1'b0, 1'b0, videoMode };
 
         5'h02: begin //TextControl       
-            outputData[0]   <= fontSize;  //	b0 Font type 8x8 / 16x8       
-            outputData[1]   <= caretInc;   //	b1 Auto Inc Off / Auto Inc On     
-            outputData[2]   <= caretBlink; //	b2 Blink Off / Blink On      
-            outputData[4:3] <= caretMode;  // b3 b4 Caret Mode
-            outputData[7:6] <= textResolution;//	b6 b7 Text Resolution
+            outputData[0]   <= fontSize;  //	 b0 Font type 8x8 / 16x8       
+            outputData[1]   <= caretInc;   // 	 b1 Auto Inc Off / Auto Inc On     
+            outputData[2]   <= caretBlink; // 	 b2 Blink Off / Blink On      
+            outputData[4:3] <= caretMode;  //    b3 b4 Caret Mode
+            outputData[7:6] <= textResolution;// b6 b7 Text Resolution
         end
 
         5'h06: outputData <= textCursorX; // CursorX
@@ -496,8 +494,12 @@ always @(posedge XTAL_IN) begin
             end
         end
 
-        textRAMwrite <= 0;
-        bitmapRAMwrite <= 0;
+        if (bitmapConditionalWrite) begin
+            if (bitmapDataReadBack[3:0] < bitmapDataIn[3:0]) bitmapRAMwrite <= 1;
+            bitmapConditionalWrite <= 0;
+        end else bitmapRAMwrite <= 0;
+
+        textRAMwrite <= 0;        
         fontRAMwrite <= 0;
         if (bitmapSwapNext & VSYNC) begin
             bitmapBufferSelector <= ~bitmapBufferSelector;
@@ -698,8 +700,8 @@ wire [ 3:0] bitmapDataOut;
 reg  [16:0] bitmapReadAddress;
 reg  [ 3:0] bitmapColorIndex = 0;
 reg  [15:0] bitmapCounter = 36864;
-reg  [ 3:0] bitmapDataIn = 0;
-wire  [ 3:0] bitmapDataReadBack = 0;
+reg  [ 3:0] bitmapDataIn;
+wire [ 3:0] bitmapDataReadBack;
 reg  [15:0] bitmapCursor = 0;
 reg  [15:0] bitmapCursorLast = 0;
 wire [ 7:0] bitmapCursorX = bitmapCursor[ 7:0];
@@ -751,7 +753,7 @@ Gowin_DPB_73728_4 bitmapRAM(
     .cea(1'b1), //input cea
     .reseta(1'b0), //input reseta
     .wrea(bitmapClearing | bitmapRAMwrite), //input wrea
-    .clka(XTAL_IN), //input clka
+    .clka(~XTAL_IN), //input clka
     .ocea(1'b1), //input ocea
     .ada(bitmapClearing ? bitmapClearAddress : bitmapWriteAddress), //input [16:0] ada
     .dina(bitmapDataIn), //input [3:0] dina
