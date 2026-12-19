@@ -30,8 +30,8 @@ module top
 
     // debug
     output reg led,
-    input debug0,
-    input debug1,
+    input test0,
+    input test1,
     input debug2, 
     input debug3,
     output busy
@@ -224,27 +224,28 @@ end
 // Test pattern generation
 
 
+
+wire test_en = test0 | test1;
+wire test_checker_en = ~test0 & test1;
+wire test_grid_en = test0 & test1;
+
 wire [9:0] xLast = 10'd639;
 wire [8:0] yLast = videoMode ? 9'd359 : 9'd479;
 wire [9:0] testX = videoMode ?  COL[10:1] :  COL[9:0];
 wire [8:0] testY = videoMode ? LINE[ 9:1] : LINE[8:0];
-wire test_checker = testX[4] ^ testY[4];
-wire test_grid = (testX[4:0] == 5'd15) | (testY[4:0] == 5'd15);
+
+wire test_checker = test_checker_en & (testX[4] ^ testY[4]);
+wire test_grid = test_grid_en & ((testX[3:0] == 4'd0) | (testY[3:0] == 4'd0));
 wire test_R = ((testX == 0) | (testX == xLast));
 wire test_G = ((testY[7:0] == yLast[8:1]) | (testX[8:0] == xLast[9:1]));
 wire test_B = ((testY == 0) | (testY == yLast));
-wire test_RGB_underlay = test_grid & ~(test_R | test_G | test_B);
 reg [15:0] testColor, RGB_delay1, RGB_delay2;
 
 always @(posedge videoClock) begin
-//    RGB_delay1[ 4: 0] <= test_checker | test_R ?  5'b11111 : 0;
-//    RGB_delay1[10: 5] <= test_checker | test_G ? 6'b111111 : 0;
-//    RGB_delay1[15:11] <= test_checker | test_B ?  5'b11111 : 0;
-
     // step 1
-    RGB_delay1[ 4: 0] <= test_R ?  5'b11111 : 0;
-    RGB_delay1[10: 5] <= test_G ? 6'b111111 : 0;
-    RGB_delay1[15:11] <= test_B ?  5'b11111 : 0;
+    RGB_delay1[ 4: 0] <= (test_en & test_R) ?  5'b11111 : ((test_checker | test_grid) ?  5'b00111 :0);
+    RGB_delay1[10: 5] <= (test_en & test_G) ? 6'b111111 : ((test_checker | test_grid) ? 6'b001111 :0);
+    RGB_delay1[15:11] <= (test_en & test_B) ?  5'b11111 : ((test_checker | test_grid) ?  5'b00111 :0);
     // step 2
     RGB_delay2 <= RGB_delay1;
     // step 3

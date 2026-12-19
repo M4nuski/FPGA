@@ -2,14 +2,14 @@
 FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 - 8 bit CPU interface
 - VGA / HDMI output
-- Old and modern display modes: 4:3 640x480 mode / 16:9 1280x720
+- Old and modern display modes: 4:3 640x480 and 16:9 1280x720
 - Simultaneous text and bitmap layer
 - 4bpp bitmaps: 16 x RGB565 color palette
 - RGB565 font color
 
 ## Key features
 - Resets to a known, usable state
-- Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to init.
+- Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to init
 - Fonts can be modified by CPU
 - Text and bitmap addressing is by single byte X/Y registers, no need to calculate effictive addresses by CPU
 - Single byte instructions to clear the text and bitmap buffers, scroll the text buffer
@@ -82,11 +82,11 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 | | BufferMode 1 | Double Buffered - Keep on swap | |
 | | BufferMode 2 | Double Buffered - Zero on swap | TODO |
 | | BufferMode 3 | Double Buffered - Copy on swap | TODO |
-| | bit 2 | Auto posX Off* / On | R/W |
-| | bit 3 | Auto posY Off* / On | R/W |
-| | bit 4 | Inc* /Dec posX on writes | R/W |
-| | bit 5 | Inc* /Dec posY on writes | R/W |
-| | bit 6 | Write if higher | TODO |
+| | bit 2 | Automatic inc/dec of position X on writes, 0: Off*, 1: On | R/W |
+| | bit 3 | Automatic inc/dec of position Y on writes, 0: Off*, 1: On | R/W |
+| | bit 4 | 0: Increment*, 1: Decrement position X | R/W |
+| | bit 5 | 0: Increment*, 1: Decrement position Y | R/W |
+| | bit 6 | Write only if higher | TODO |
 | | bit 7 | Bitmap Resolution | R/W | 
 | 0x11 | BitmapCommand | Bitmap layer commands | W |
 | | CMD 0x00 | Clear display buffer | W |
@@ -108,10 +108,26 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 | 0x1E |
 | 0x1F |
 
+## CPU interface
+- Data [7:0] 3-state 8 bit data bus
+- Address [4:0] Address input
+- RDn Read strobe
+- WRn Write strobe
+
+## Debug interface 
+- Test [1:0] Input
+  - 0: No test pattern
+  - 1: Outline / center
+  - 2: Outline and checkered pattern
+  - 3: Outline and grid 
+- Busy output status
+- LED output blinking with clock and caret
 
 ### RGB565 passive interface to VGA
 
 VGA connector having a 330 ohm 
+
+
 Values to match bit weights 
 - MSB-- 220
 - MSB-1 220 + 220
