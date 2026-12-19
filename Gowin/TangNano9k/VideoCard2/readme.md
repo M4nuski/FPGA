@@ -12,8 +12,8 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 - Contains default 8x8 CGA and 8x16 VGA fonts, no wasted ROM space and data transfer to init
 - Fonts can be modified by CPU
 - Text and bitmap addressing is by single byte X/Y registers, no need to calculate effictive addresses by CPU
-- Single byte instructions to clear the text and bitmap buffers, scroll the text buffer
-- Double buffer support automatic buffer data zeroing on swap, or copy, or keep
+- Single byte instructions to clear the text and bitmap buffers, scroll the text buffer etc
+- Double buffer support automatic buffer data zeroing on swap, or copy, or keep both as is
 - Write mode that update only if new value is higher, allowing basic z-buffer or UI stencils
 - Debug inputs to generate test patterns
 
@@ -45,7 +45,7 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 | | bit 4 | Horizontal Sync | R |
 | | bit 5 | Vertical Sync | R |
 | | bit 6 |
-| | bit 7 | Busy | R |
+| | bit 7 | Busy (ie clearing/copying buffers etc) | R |
 |0x01|
 |0x02| TextControl | Text layer control and status | R/W 
 | | bit 0 | 0* : 8x8 Font, 1 : 8x16 Font   R/W |
@@ -113,6 +113,7 @@ FPGA verilog code to use a Sipeed TangNano 9K as a retro computer video card
 - Address [4:0] Address input
 - RDn Read strobe
 - WRn Write strobe
+- Possibly LE vs BE register switch ?
 
 ## Debug interface 
 - Test [1:0] Input

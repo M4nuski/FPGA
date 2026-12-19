@@ -7,8 +7,8 @@
 
 // 4 step pipeline
 
-// Text Mode
-// Bitmap Mode
+// Text Layer, 8x8 and 8x16
+// Bitmap Layer, 4bpp, double buffered
 
 module top
 (
@@ -30,15 +30,12 @@ module top
 
     // debug
     output reg led,
+    output busy,
     input test0,
     input test1,
-    input debug2, 
-    input debug3,
-    output busy
+    input debug0, 
+    input debug1
 
-// testPattern0 0 off 1 edges only 2 edges and checker 3 edges and grid
-// testPattern1 
-// 16bit BE vs LE
 );
 
 assign data = (RDn == 0) ? outputData : 8'bzzzzzzzz;
